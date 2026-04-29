@@ -170,8 +170,6 @@ After this, you'll have:
 npm run dev
 ```
 
-Open <http://localhost:5173>. Pick a board name and a display name → **Create board** → you'll land on `/b/<slug>` as the admin. Open the same `/b/<slug>` URL in an incognito window to see the open-link join flow in action.
-
 ---
 
 ## Walkthrough
