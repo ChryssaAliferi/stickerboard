@@ -16,6 +16,15 @@ build/
 .env.*.local
 .env.development
 .env.production
+*.pem
+*.key
+*.p12
+*.pfx
+*.cer
+secrets/
+.secret/
+*.local.json
+*.secret.json
 
 # Logs
 *.log
