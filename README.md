@@ -481,8 +481,7 @@ PRs welcome. Quick rules:
 
 1. `npm run lint && npm run format:check` should be clean.
 2. Database changes go in a **new** ordered migration file under `supabase/migrations/` and ship via `supabase db push`. Never edit existing migration files — they may have been applied to other forks/installs already.
-3. Don't commit secrets. The gitleaks hook will catch most things, but please don't make it.
-4. UI changes should match the tokens in `src/index.css` (which mirror `stickerboard.pen`). If a UI change needs a new color or radius, update the .pen file too so the design and code stay in sync.
+3. UI changes should match the tokens in `src/index.css` (which mirror `stickerboard.pen`). If a UI change needs a new color or radius, update the .pen file too so the design and code stay in sync.
 
 ---
 
