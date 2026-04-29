@@ -8,8 +8,9 @@ A shared sticker board for ideas, retrospectives, and brainstorming sessions. Op
 >
 > 🧑‍💻 **Who it's for**: Teams running async retros, workshops, or quick group brainstorms. Anyone who wants a "drop your idea here, see what others think" surface that works the moment you share a link.
 
-<!-- Add a hero screenshot or GIF here once deployed: -->
-<!-- ![Stickerboard demo](./docs/hero.gif) -->
+![Stickerboard — six pastel sticker columns with reactions and presence avatars](./docs/hero.png)
+
+**Live demo:** _coming soon_ — drop your Vercel URL here once you deploy.
 
 ---
 
@@ -101,7 +102,9 @@ A shared sticker board for ideas, retrospectives, and brainstorming sessions. Op
                          └────────────────────────────────┘
 ```
 
-**The key idea**: when Browser A inserts a sticker, Postgres writes the row, Supabase Realtime sees the change in the WAL, broadcasts an `INSERT` event over the WebSocket, and Browser B's React state updates — usually under 300 ms. There's no server we maintain.
+**The key idea**: when Browser A inserts a sticker, Postgres writes the row, Supabase Realtime sees the change in the WAL, broadcasts an `INSERT` event over the WebSocket, and Browser B's React state updates — usually under 300 ms. No server for you to maintain.
+
+> **What it costs**: Supabase and Vercel free tiers cover everyday use comfortably (sub-MAU workshops, small teams, demos). Expect to upgrade only if you sustain hundreds of daily concurrent connections.
 
 ---
 
@@ -162,9 +165,9 @@ Where to find your **project ref**: it's the 20-character subdomain in your Supa
 After this, you'll have:
 
 - 5 tables: `boards`, `categories`, `stickers`, `reactions`, `memberships`
-- RLS policies: open-link reads, author-write, admin-all, lock model
-- 3 helper functions and 4 triggers (auto-admin on board creation, auto-position on sticker insert, etc.)
-- All four data tables published on the realtime channel with `REPLICA IDENTITY FULL`
+- RLS policies covering open-link reads, author-write, admin-all, and the lock model
+- Triggers that auto-create the admin membership for a board's creator, auto-place new stickers at the end of their column, denormalize `board_id` onto reactions, and block self-promotion
+- The data tables published on the realtime channel with `REPLICA IDENTITY FULL` so DELETE events make it through filters
 
 ### 5 · Run
 
@@ -433,9 +436,9 @@ The committed `vercel.json` rewrites every path to `index.html`, so deep links l
 
 Vercel → project → **Settings → Domains** → add domain, follow the DNS instructions. Free for any domain you own.
 
-### Sentry / error tracking (optional)
+### Error tracking (optional)
 
-Add `@sentry/react`, init in `main.tsx`, set `VITE_SENTRY_DSN`. Not wired up by default to keep the bundle small.
+The app ships with a top-level `ErrorBoundary` that catches render crashes and shows a Reload screen. For production telemetry, drop in `@sentry/react` (or an alternative) and initialize it in `main.tsx`. Not bundled by default so the JS payload stays small.
 
 ---
 
@@ -444,7 +447,6 @@ Add `@sentry/react`, init in `main.tsx`, set `VITE_SENTRY_DSN`. Not wired up by 
 This project was built to be open from day one. Some rules baked into the repo:
 
 - `.env.local` and any `.env.*.local`, `*.pem`, `*.key`, `*.p12`, `secrets/`, `*.local.json` are gitignored.
-- A `gitleaks` pre-commit hook scans every staged change. (Set up via your local git hooks; not enforced by the repo itself.)
 - The publishable Supabase key is **designed** to be public — it ships in the JS bundle and only allows the operations RLS permits anyway. But still, treat all keys as one-way doors: once committed, history is permanent.
 - Server-only secrets (`SUPABASE_SECRET_KEY`, `DATABASE_URL`) **must never** appear with a `VITE_` prefix. Vite would inline them into the public bundle.
 - If you're forking and committing somewhere else, the `LICENSE` requires you keep the copyright notice.
@@ -462,11 +464,11 @@ Yes. It has no admin powers; every action it can take is gated by RLS. Compare i
 **Q: Can I use a different name / domain / branding?**
 Sure. The MIT license permits it. `index.html` `<title>` and `src/components/AppShell.tsx` are the obvious places to start; the design tokens in `src/index.css` are the rest.
 
-**Q: How do I reset my own display name?**
-Click the **Change** action in the rename dialog (or clear `localStorage` for the site).
+**Q: How do I change my own display name?**
+There's no rename UI yet — clear the browser's `localStorage` for the site (DevTools → Application → Local Storage → delete the `stickerboard.displayName` key). On your next visit the join dialog reappears and asks for a new name. (A proper rename action is a small post-v1 addition.)
 
 **Q: How do I delete a board?**
-Currently only direct DB access — `delete from boards where id = '...'` (cascades to categories, stickers, reactions, memberships). Adding a UI affordance is on the post-v1 list.
+There's no UI for it yet. Run `delete from boards where id = '...'` against your Supabase database — the foreign keys cascade so categories, stickers, reactions, and memberships go with it.
 
 **Q: How do I support languages other than English?**
 Out of the box, the UI is English. The Inter + Geist Mono fonts loaded from Google Fonts cover Greek, Cyrillic, and most Latin extensions automatically. Sticker content already round-trips Unicode (Greek, CJK, Arabic, emoji) through the database and the CSV export. UI text localization (i18n) is post-v1 work.
