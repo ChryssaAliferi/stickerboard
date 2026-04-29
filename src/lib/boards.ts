@@ -1,0 +1,95 @@
+import { supabase } from './supabase'
+import { slugify } from './slug'
+
+export type Board = {
+  id: string
+  slug: string
+  name: string
+  is_locked: boolean
+  created_by: string | null
+  created_at: string
+}
+
+export type Membership = {
+  board_id: string
+  user_id: string
+  role: 'admin' | 'user'
+}
+
+const DEFAULT_CATEGORIES: { name: string; color: string }[] = [
+  { name: 'Product Ideas', color: '#EFE89B' },
+  { name: 'Improvements', color: '#B5EFE9' },
+  { name: 'Customer Pain Points', color: '#F8B5B5' },
+  { name: 'Technical Debt', color: '#FBC2B0' },
+  { name: 'Questions', color: '#B7DBF5' },
+  { name: 'Risks', color: '#B8DCC4' },
+]
+
+function client() {
+  if (!supabase) throw new Error('Supabase client is not configured')
+  return supabase
+}
+
+export async function getBoardBySlug(slug: string): Promise<Board | null> {
+  const { data, error } = await client()
+    .from('boards')
+    .select('*')
+    .eq('slug', slug)
+    .maybeSingle()
+  if (error) throw error
+  return data as Board | null
+}
+
+export async function getMembership(
+  boardId: string,
+  userId: string,
+): Promise<Membership | null> {
+  const { data, error } = await client()
+    .from('memberships')
+    .select('*')
+    .eq('board_id', boardId)
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (error) throw error
+  return data as Membership | null
+}
+
+export async function joinBoardAsUser(
+  boardId: string,
+  userId: string,
+): Promise<void> {
+  const { error } = await client()
+    .from('memberships')
+    .insert({ board_id: boardId, user_id: userId, role: 'user' })
+  if (error && error.code !== '23505') throw error
+}
+
+export async function createBoard(
+  name: string,
+  userId: string,
+): Promise<Board> {
+  const slug = slugify(name)
+  const sb = client()
+
+  const { data: board, error: boardErr } = await sb
+    .from('boards')
+    .insert({ name, slug, created_by: userId })
+    .select()
+    .single()
+  if (boardErr) throw boardErr
+
+  // Admin membership for the creator is created automatically by the
+  // boards_set_admin_membership trigger (see 0003_creator_admin_trigger.sql).
+
+  const { error: catErr } = await sb.from('categories').insert(
+    DEFAULT_CATEGORIES.map((c, i) => ({
+      board_id: board.id,
+      name: c.name,
+      color: c.color,
+      position: i,
+    })),
+  )
+  if (catErr) throw catErr
+
+  return board as Board
+}
