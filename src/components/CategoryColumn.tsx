@@ -1,23 +1,28 @@
 import type { Category } from '../lib/categories'
 import type { Sticker } from '../lib/stickers'
+import type { Reaction, ReactionType } from '../lib/reactions'
 import { StickerCard } from './StickerCard'
 
 type Props = {
   category: Category
   stickers: Sticker[]
+  reactionsByStickerId: Map<string, Reaction[]>
   currentUserId: string | null
   onAdd: (categoryId: string) => void
   onEdit: (sticker: Sticker) => void
   onDelete: (sticker: Sticker) => void
+  onToggleReaction: (stickerId: string, type: ReactionType) => void
 }
 
 export function CategoryColumn({
   category,
   stickers,
+  reactionsByStickerId,
   currentUserId,
   onAdd,
   onEdit,
   onDelete,
+  onToggleReaction,
 }: Props) {
   return (
     <div className="flex w-full min-w-0 flex-col gap-3">
@@ -55,10 +60,13 @@ export function CategoryColumn({
             <StickerCard
               key={sticker.id}
               sticker={sticker}
+              reactions={reactionsByStickerId.get(sticker.id) ?? []}
               fallbackColor={category.color}
               isOwn={sticker.author_id === currentUserId}
+              currentUserId={currentUserId}
               onEdit={() => onEdit(sticker)}
               onDelete={() => onDelete(sticker)}
+              onToggleReaction={(type) => onToggleReaction(sticker.id, type)}
             />
           ))
         )}

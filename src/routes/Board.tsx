@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { useRealtimeStickers } from '../hooks/useRealtimeStickers'
+import { useRealtimeReactions } from '../hooks/useRealtimeReactions'
 import { usePresence } from '../hooks/usePresence'
 import {
   getBoardBySlug,
@@ -18,6 +19,12 @@ import {
   updateSticker,
   type Sticker,
 } from '../lib/stickers'
+import {
+  listReactions,
+  toggleReaction,
+  type Reaction,
+  type ReactionType,
+} from '../lib/reactions'
 import { CategoryColumn } from '../components/CategoryColumn'
 import { StickerDialog } from '../components/StickerDialog'
 import { DisplayNameDialog } from '../components/DisplayNameDialog'
@@ -45,6 +52,7 @@ export function Board() {
   const auth = useAuth()
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [stickers, setStickers] = useState<Sticker[]>([])
+  const [reactions, setReactions] = useState<Reaction[]>([])
   const [displayName, setDisplayName] = useState<string | null>(
     getStoredDisplayName(),
   )
@@ -80,13 +88,15 @@ export function Board() {
           })
           return
         }
-        const [cats, sticks] = await Promise.all([
+        const [cats, sticks, reacts] = await Promise.all([
           listCategories(board.id),
           listStickers(board.id),
+          listReactions(board.id),
         ])
         if (cancelled) return
         setLoad({ status: 'ready', board, membership, categories: cats })
         setStickers(sticks)
+        setReactions(reacts)
       } catch (err) {
         if (cancelled) return
         setLoad({
@@ -113,6 +123,24 @@ export function Board() {
       ),
     onDelete: (id) => setStickers((prev) => prev.filter((s) => s.id !== id)),
   })
+
+  useRealtimeReactions(boardId, {
+    onInsert: (reaction) =>
+      setReactions((prev) =>
+        prev.some((r) => r.id === reaction.id) ? prev : [...prev, reaction],
+      ),
+    onDelete: (id) => setReactions((prev) => prev.filter((r) => r.id !== id)),
+  })
+
+  const reactionsByStickerId = useMemo(() => {
+    const map = new Map<string, Reaction[]>()
+    for (const r of reactions) {
+      const list = map.get(r.sticker_id)
+      if (list) list.push(r)
+      else map.set(r.sticker_id, [r])
+    }
+    return map
+  }, [reactions])
 
   const present = usePresence(boardId, userId, displayName)
 
@@ -156,6 +184,11 @@ export function Board() {
     if (load.status !== 'ready') return
     if (!confirm(`Delete "${sticker.title}"?`)) return
     await deleteSticker(sticker.id)
+  }
+
+  async function handleToggleReaction(stickerId: string, type: ReactionType) {
+    if (!userId) return
+    await toggleReaction({ stickerId, userId, type })
   }
 
   if (auth.status === 'unconfigured') {
@@ -226,10 +259,12 @@ export function Board() {
               key={cat.id}
               category={cat}
               stickers={stickers.filter((s) => s.category_id === cat.id)}
+              reactionsByStickerId={reactionsByStickerId}
               currentUserId={userId}
               onAdd={(categoryId) => setDialog({ kind: 'create', categoryId })}
               onEdit={(sticker) => setDialog({ kind: 'edit', sticker })}
               onDelete={handleDelete}
+              onToggleReaction={handleToggleReaction}
             />
           ))}
         </div>

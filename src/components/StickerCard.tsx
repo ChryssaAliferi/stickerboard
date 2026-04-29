@@ -1,5 +1,7 @@
 import type { Sticker } from '../lib/stickers'
+import type { Reaction, ReactionType } from '../lib/reactions'
 import { relativeTime } from '../lib/time'
+import { ReactionBar } from './ReactionBar'
 
 const ROTATIONS = [-1.5, -0.8, 0.6, 1.2, -0.4, 1.4]
 
@@ -30,18 +32,24 @@ function avatarColor(seed: string): string {
 
 type Props = {
   sticker: Sticker
+  reactions: Reaction[]
   fallbackColor: string
   isOwn: boolean
+  currentUserId: string | null
   onEdit?: () => void
   onDelete?: () => void
+  onToggleReaction: (type: ReactionType) => void
 }
 
 export function StickerCard({
   sticker,
+  reactions,
   fallbackColor,
   isOwn,
+  currentUserId,
   onEdit,
   onDelete,
+  onToggleReaction,
 }: Props) {
   const color = sticker.color ?? fallbackColor
   const rotation = rotationFor(sticker.id)
@@ -98,6 +106,12 @@ export function StickerCard({
           {relativeTime(sticker.created_at)}
         </span>
       </div>
+
+      <ReactionBar
+        reactions={reactions}
+        currentUserId={currentUserId}
+        onToggle={onToggleReaction}
+      />
     </div>
   )
 }
