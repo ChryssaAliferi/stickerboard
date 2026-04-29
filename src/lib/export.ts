@@ -1,7 +1,12 @@
 import Papa from 'papaparse'
-import { listCategories } from './categories'
-import { listReactions, REACTION_TYPES, type ReactionType } from './reactions'
-import { listStickers } from './stickers'
+import { listCategories, type Category } from './categories'
+import {
+  listReactions,
+  REACTION_TYPES,
+  type Reaction,
+  type ReactionType,
+} from './reactions'
+import { listStickers, type Sticker } from './stickers'
 
 export type ExportRow = {
   sticker_id: string
@@ -23,15 +28,15 @@ export type ExportSummary = {
   totals: { stickers: number; reactions: number }
 }
 
-export async function generateBoardCsv(
-  boardId: string,
-): Promise<ExportSummary> {
-  const [stickers, categories, reactions] = await Promise.all([
-    listStickers(boardId),
-    listCategories(boardId),
-    listReactions(boardId),
-  ])
-
+/**
+ * Pure: turn fetched rows into the flat shape used by the CSV.
+ * Exported so it can be unit-tested without Supabase.
+ */
+export function buildExportRows(
+  stickers: Sticker[],
+  categories: Category[],
+  reactions: Reaction[],
+): ExportRow[] {
   const catById = new Map(categories.map((c) => [c.id, c]))
 
   const countsByStickerId = new Map<string, Record<ReactionType, number>>()
@@ -44,7 +49,7 @@ export async function generateBoardCsv(
     counts[r.type] += 1
   }
 
-  const rows: ExportRow[] = stickers.map((s) => {
+  return stickers.map((s) => {
     const counts = countsByStickerId.get(s.id)
     return {
       sticker_id: s.id,
@@ -60,14 +65,31 @@ export async function generateBoardCsv(
       clarify_count: counts?.clarify ?? 0,
     }
   })
+}
 
-  const csvBody = Papa.unparse(rows, { header: true, newline: '\r\n' })
-  // BOM helps Excel detect UTF-8 reliably.
-  const csv = '﻿' + csvBody
+/**
+ * Pure: serialize rows to a UTF-8 CSV string with BOM (so Excel
+ * detects encoding) and CRLF line endings.
+ */
+export function rowsToCsv(rows: ExportRow[]): string {
+  const body = Papa.unparse(rows, { header: true, newline: '\r\n' })
+  return '﻿' + body
+}
+
+export async function generateBoardCsv(
+  boardId: string,
+): Promise<ExportSummary> {
+  const [stickers, categories, reactions] = await Promise.all([
+    listStickers(boardId),
+    listCategories(boardId),
+    listReactions(boardId),
+  ])
+
+  const rows = buildExportRows(stickers, categories, reactions)
 
   return {
     rows,
-    csv,
+    csv: rowsToCsv(rows),
     totals: { stickers: stickers.length, reactions: reactions.length },
   }
 }

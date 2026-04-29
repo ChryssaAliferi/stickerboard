@@ -155,7 +155,7 @@ supabase link --project-ref YOUR-PROJECT-REF       # connects this folder
 supabase db push                                   # runs every migration in order
 ```
 
-Where to find your **project ref**: it's the 20-character subdomain in your Supabase project URL — `https://<PROJECT-REF>.supabase.co`. You can also see it in the dashboard at *Settings → General → Reference ID*.
+Where to find your **project ref**: it's the 20-character subdomain in your Supabase project URL — `https://<PROJECT-REF>.supabase.co`. You can also see it in the dashboard at _Settings → General → Reference ID_.
 
 After this, you'll have:
 
@@ -381,6 +381,8 @@ If the persist fails (e.g. RLS blocks because the user isn't the author), we sur
 | `npm run lint`         | ESLint over the whole `src/` tree                                   |
 | `npm run format`       | Prettier write                                                      |
 | `npm run format:check` | Prettier check (CI-friendly)                                        |
+| `npm test`             | Vitest in watch mode                                                |
+| `npm run test:run`     | Vitest single run (CI-friendly)                                     |
 | `./scripts/db-dump.sh` | Snapshot schema + data of the linked Supabase project to `backups/` |
 
 ---
@@ -479,7 +481,7 @@ The membership update happens after the dialog submits and may fail silently if 
 
 PRs welcome. Quick rules:
 
-1. `npm run lint && npm run format:check` should be clean.
+1. `npm run lint && npm run format:check && npm run test:run` should be clean.
 2. Database changes go in a **new** ordered migration file under `supabase/migrations/` and ship via `supabase db push`. Never edit existing migration files — they may have been applied to other forks/installs already.
 3. UI changes should match the tokens in `src/index.css` (which mirror `stickerboard.pen`). If a UI change needs a new color or radius, update the .pen file too so the design and code stay in sync.
 
