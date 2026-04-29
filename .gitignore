@@ -54,3 +54,6 @@ supabase/.temp
 
 # Manual DB dumps (may contain real user data)
 backups/
+
+# Internal planning docs (keep local, not in the public repo)
+PLAN.md

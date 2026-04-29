@@ -28,7 +28,6 @@ A shared sticker board for ideas, retrospectives, and brainstorming sessions. Op
 - [Open-source hygiene (don't leak secrets)](#open-source-hygiene-dont-leak-secrets)
 - [FAQ](#faq)
 - [Troubleshooting](#troubleshooting)
-- [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -299,7 +298,6 @@ If the persist fails (e.g. RLS blocks because the user isn't the author), we sur
 ```
 .
 ├── README.md                    ← you are here
-├── PLAN.md                      ← roadmap + design tokens
 ├── stickerboard.pen             ← Pencil designs (5 screens)
 ├── LICENSE                      ← MIT
 ├── vercel.json                  ← SPA rewrite for client routing
@@ -403,7 +401,7 @@ The repo is set up to deploy on every push to `main`:
    - `VITE_SUPABASE_PUBLISHABLE_KEY`
 7. Click **Deploy**. The first build takes ~30 seconds.
 
-Vercel hands you a URL like `https://stickerboard-<hash>.vercel.app`. Visit it; create a board; share the URL with someone on a different network. They should be able to join, drop stickers, and you should see them in real time. That's the M10 exit criterion.
+Vercel hands you a URL like `https://stickerboard-<hash>.vercel.app`. Visit it; create a board; share the URL with someone on a different network. They should be able to join, drop stickers, and you should see them in real time.
 
 The committed `vercel.json` rewrites every path to `index.html`, so deep links like `https://your-app.vercel.app/b/q2-retro` resolve correctly when typed directly into the address bar (otherwise Vercel's static file server would 404).
 
@@ -476,14 +474,6 @@ RLS will block the actual write, but the UI gate may be stale. Refresh; the `is_
 
 **Display name on the membership row doesn't match `localStorage`**
 The membership update happens after the dialog submits and may fail silently if there's a transient network issue. The next time the user submits the dialog (or a future "rename" UI is added), it'll catch up.
-
----
-
-## Roadmap
-
-[`PLAN.md`](./PLAN.md) has the milestone-by-milestone plan (M0–M10) plus a stretch-ideas list for post-v1: comments on stickers, anonymous mode (hide author names), templates (retros / brainstorms / kanban), session timer, image attachments, PDF export, Slack/Teams integrations.
-
-If you want to contribute one, open an issue first — happy to align on shape before code lands.
 
 ---
 
