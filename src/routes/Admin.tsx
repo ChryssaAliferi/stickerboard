@@ -9,6 +9,7 @@ import {
 } from '../lib/boards'
 import { AdminCategoriesPanel } from '../components/AdminCategoriesPanel'
 import { AdminMembersPanel } from '../components/AdminMembersPanel'
+import { AdminExportPanel } from '../components/AdminExportPanel'
 
 type LoadState =
   | { status: 'loading' }
@@ -17,7 +18,7 @@ type LoadState =
   | { status: 'error'; message: string }
   | { status: 'ready'; board: BoardRow; membership: Membership }
 
-type Tab = 'categories' | 'members'
+type Tab = 'categories' | 'members' | 'export'
 
 export function Admin() {
   const { slug } = useParams<{ slug: string }>()
@@ -94,8 +95,10 @@ export function Admin() {
         <NavBtn active={tab === 'members'} onClick={() => setTab('members')}>
           Members
         </NavBtn>
+        <NavBtn active={tab === 'export'} onClick={() => setTab('export')}>
+          Export
+        </NavBtn>
         <NavBtn disabled>Board settings · soon</NavBtn>
-        <NavBtn disabled>Export · M7</NavBtn>
         <div className="mt-6">
           <Link
             to={`/b/${board.slug}`}
@@ -115,6 +118,7 @@ export function Admin() {
           >
             <option value="categories">Categories</option>
             <option value="members">Members</option>
+            <option value="export">Export</option>
           </select>
           <Link to={`/b/${board.slug}`} className="text-text-secondary text-sm">
             ← Board
@@ -126,6 +130,9 @@ export function Admin() {
             boardId={board.id}
             currentUserId={userId || membership.user_id}
           />
+        )}
+        {tab === 'export' && (
+          <AdminExportPanel boardId={board.id} boardSlug={board.slug} />
         )}
       </section>
     </div>
