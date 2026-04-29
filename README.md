@@ -10,7 +10,7 @@ A shared sticker board for ideas, retrospectives, and brainstorming sessions. Op
 
 ![Stickerboard board view: six pastel category columns (Product Ideas, Improvements, Customer Pain Points, Technical Debt, Questions, Risks) filled with stickers showing titles, descriptions, author chips, and reaction counts; presence avatars and an Add-sticker button in the top bar](./docs/hero.png)
 
-**Live demo:** _coming soon_ — drop your Vercel URL here once you deploy.
+**Live demo:** <https://stickerboard-nu.vercel.app/>
 
 ---
 
