@@ -41,6 +41,10 @@ import { CategoryColumn } from '../components/CategoryColumn'
 import { StickerDialog } from '../components/StickerDialog'
 import { DisplayNameDialog } from '../components/DisplayNameDialog'
 import { PresenceStack } from '../components/PresenceStack'
+import { MobileCategoryTabs } from '../components/MobileCategoryTabs'
+import { BoardSkeleton } from '../components/Skeleton'
+import { useToast } from '../hooks/useToast'
+import { useMediaQuery } from '../hooks/useMediaQuery'
 import { getStoredDisplayName, setStoredDisplayName } from '../lib/storage'
 
 type LoadState =
@@ -62,6 +66,7 @@ type DialogState =
 export function Board() {
   const { slug } = useParams<{ slug: string }>()
   const auth = useAuth()
+  const { showToast } = useToast()
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [stickers, setStickers] = useState<Sticker[]>([])
   const [reactions, setReactions] = useState<Reaction[]>([])
@@ -69,10 +74,12 @@ export function Board() {
     getStoredDisplayName(),
   )
   const [dialog, setDialog] = useState<DialogState>({ kind: 'closed' })
+  const [activeMobileCat, setActiveMobileCat] = useState<string | null>(null)
 
   const userId =
     auth.status === 'ready' && auth.session ? auth.session.user.id : null
   const boardId = load.status === 'ready' ? load.board.id : null
+  const isMobile = useMediaQuery('(max-width: 767px)')
 
   useEffect(() => {
     if (auth.status !== 'ready' || !auth.session || !slug) return
@@ -208,12 +215,23 @@ export function Board() {
   async function handleDelete(sticker: Sticker) {
     if (load.status !== 'ready') return
     if (!confirm(`Delete "${sticker.title}"?`)) return
-    await deleteSticker(sticker.id)
+    try {
+      await deleteSticker(sticker.id)
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Failed to delete sticker',
+        'error',
+      )
+    }
   }
 
   async function handleToggleReaction(stickerId: string, type: ReactionType) {
     if (!userId) return
-    await toggleReaction({ stickerId, userId, type })
+    try {
+      await toggleReaction({ stickerId, userId, type })
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Reaction failed', 'error')
+    }
   }
 
   const sensors = useSensors(
@@ -304,6 +322,10 @@ export function Board() {
       })
     } catch (err) {
       console.error('move failed', err)
+      showToast(
+        err instanceof Error ? err.message : 'Move failed — reverting',
+        'error',
+      )
       // Realtime will reconcile from authoritative server state.
     }
   }
@@ -313,7 +335,7 @@ export function Board() {
   }
   if (auth.status === 'error') return <Centered>{auth.message}</Centered>
   if (auth.status === 'loading' || load.status === 'loading') {
-    return <Centered>Loading board…</Centered>
+    return <BoardSkeleton />
   }
   if (load.status === 'not-found') {
     return (
@@ -333,6 +355,10 @@ export function Board() {
   const isAdmin = membership.role === 'admin'
   const isLocked = board.is_locked
   const canWrite = isAdmin || !isLocked
+  const activeCatId =
+    activeMobileCat && categories.some((c) => c.id === activeMobileCat)
+      ? activeMobileCat
+      : (categories[0]?.id ?? null)
 
   return (
     <>
@@ -386,33 +412,72 @@ export function Board() {
         </div>
       </div>
 
+      {isMobile && activeCatId && (
+        <div className="border-border-soft bg-surface-card border-b px-6">
+          <MobileCategoryTabs
+            categories={categories}
+            stickers={stickers}
+            activeId={activeCatId}
+            onSelect={setActiveMobileCat}
+          />
+        </div>
+      )}
+
       <div className="mx-auto w-full max-w-[1440px] px-6 py-6">
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}
           onDragEnd={handleDragEnd}
         >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-            {categories.map((cat) => (
-              <CategoryColumn
-                key={cat.id}
-                category={cat}
-                stickers={stickers
-                  .filter((s) => s.category_id === cat.id)
-                  .sort((a, b) => a.position - b.position)}
-                reactionsByStickerId={reactionsByStickerId}
-                currentUserId={userId}
-                isAdmin={isAdmin}
-                isLocked={isLocked}
-                onAdd={(categoryId) =>
-                  setDialog({ kind: 'create', categoryId })
-                }
-                onEdit={(sticker) => setDialog({ kind: 'edit', sticker })}
-                onDelete={handleDelete}
-                onToggleReaction={handleToggleReaction}
-              />
-            ))}
-          </div>
+          {isMobile ? (
+            activeCatId &&
+            (() => {
+              const cat = categories.find((c) => c.id === activeCatId)
+              if (!cat) return null
+              return (
+                <div id={`tabpanel-${cat.id}`} role="tabpanel">
+                  <CategoryColumn
+                    category={cat}
+                    stickers={stickers
+                      .filter((s) => s.category_id === cat.id)
+                      .sort((a, b) => a.position - b.position)}
+                    reactionsByStickerId={reactionsByStickerId}
+                    currentUserId={userId}
+                    isAdmin={isAdmin}
+                    isLocked={isLocked}
+                    onAdd={(categoryId) =>
+                      setDialog({ kind: 'create', categoryId })
+                    }
+                    onEdit={(sticker) => setDialog({ kind: 'edit', sticker })}
+                    onDelete={handleDelete}
+                    onToggleReaction={handleToggleReaction}
+                  />
+                </div>
+              )
+            })()
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+              {categories.map((cat) => (
+                <CategoryColumn
+                  key={cat.id}
+                  category={cat}
+                  stickers={stickers
+                    .filter((s) => s.category_id === cat.id)
+                    .sort((a, b) => a.position - b.position)}
+                  reactionsByStickerId={reactionsByStickerId}
+                  currentUserId={userId}
+                  isAdmin={isAdmin}
+                  isLocked={isLocked}
+                  onAdd={(categoryId) =>
+                    setDialog({ kind: 'create', categoryId })
+                  }
+                  onEdit={(sticker) => setDialog({ kind: 'edit', sticker })}
+                  onDelete={handleDelete}
+                  onToggleReaction={handleToggleReaction}
+                />
+              ))}
+            </div>
+          )}
         </DndContext>
       </div>
 
