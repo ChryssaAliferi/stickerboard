@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
+import { useRealtimeStickers } from '../hooks/useRealtimeStickers'
+import { usePresence } from '../hooks/usePresence'
 import {
   getBoardBySlug,
   getMembership,
@@ -19,6 +21,7 @@ import {
 import { CategoryColumn } from '../components/CategoryColumn'
 import { StickerDialog } from '../components/StickerDialog'
 import { DisplayNameDialog } from '../components/DisplayNameDialog'
+import { PresenceStack } from '../components/PresenceStack'
 import { getStoredDisplayName, setStoredDisplayName } from '../lib/storage'
 
 type LoadState =
@@ -49,6 +52,7 @@ export function Board() {
 
   const userId =
     auth.status === 'ready' && auth.session ? auth.session.user.id : null
+  const boardId = load.status === 'ready' ? load.board.id : null
 
   useEffect(() => {
     if (auth.status !== 'ready' || !auth.session || !slug) return
@@ -98,10 +102,19 @@ export function Board() {
     }
   }, [auth, slug])
 
-  const refreshStickers = useCallback(async (boardId: string) => {
-    const fresh = await listStickers(boardId)
-    setStickers(fresh)
-  }, [])
+  useRealtimeStickers(boardId, {
+    onInsert: (sticker) =>
+      setStickers((prev) =>
+        prev.some((s) => s.id === sticker.id) ? prev : [sticker, ...prev],
+      ),
+    onUpdate: (sticker) =>
+      setStickers((prev) =>
+        prev.map((s) => (s.id === sticker.id ? sticker : s)),
+      ),
+    onDelete: (id) => setStickers((prev) => prev.filter((s) => s.id !== id)),
+  })
+
+  const present = usePresence(boardId, userId, displayName)
 
   function handleNameSubmit(name: string) {
     setStoredDisplayName(name)
@@ -123,7 +136,6 @@ export function Board() {
       authorName: displayName,
     })
     setDialog({ kind: 'closed' })
-    await refreshStickers(load.board.id)
   }
 
   async function handleEdit(input: {
@@ -138,14 +150,12 @@ export function Board() {
       categoryId: input.categoryId,
     })
     setDialog({ kind: 'closed' })
-    await refreshStickers(load.board.id)
   }
 
   async function handleDelete(sticker: Sticker) {
     if (load.status !== 'ready') return
     if (!confirm(`Delete "${sticker.title}"?`)) return
     await deleteSticker(sticker.id)
-    await refreshStickers(load.board.id)
   }
 
   if (auth.status === 'unconfigured') {
@@ -174,9 +184,9 @@ export function Board() {
   return (
     <>
       <div className="border-border-soft bg-surface-card border-b px-6 py-4">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between">
-          <div>
-            <h1 className="text-text-primary text-lg font-semibold">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-text-primary truncate text-lg font-semibold">
               {board.name}
             </h1>
             <p className="text-text-muted text-xs">
@@ -184,7 +194,8 @@ export function Board() {
               {displayName ? ` · ${displayName}` : ''}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            <PresenceStack present={present} />
             {membership.role === 'admin' && (
               <Link
                 to={`/b/${board.slug}/admin`}
