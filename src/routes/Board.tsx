@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import {
@@ -8,6 +8,16 @@ import {
   type Board as BoardRow,
   type Membership,
 } from '../lib/boards'
+import { listCategories, type Category } from '../lib/categories'
+import {
+  createSticker,
+  deleteSticker,
+  listStickers,
+  updateSticker,
+  type Sticker,
+} from '../lib/stickers'
+import { CategoryColumn } from '../components/CategoryColumn'
+import { StickerDialog } from '../components/StickerDialog'
 import { DisplayNameDialog } from '../components/DisplayNameDialog'
 import { getStoredDisplayName, setStoredDisplayName } from '../lib/storage'
 
@@ -15,15 +25,30 @@ type LoadState =
   | { status: 'loading' }
   | { status: 'not-found' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; board: BoardRow; membership: Membership }
+  | {
+      status: 'ready'
+      board: BoardRow
+      membership: Membership
+      categories: Category[]
+    }
+
+type DialogState =
+  | { kind: 'closed' }
+  | { kind: 'create'; categoryId: string }
+  | { kind: 'edit'; sticker: Sticker }
 
 export function Board() {
   const { slug } = useParams<{ slug: string }>()
   const auth = useAuth()
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
+  const [stickers, setStickers] = useState<Sticker[]>([])
   const [displayName, setDisplayName] = useState<string | null>(
     getStoredDisplayName(),
   )
+  const [dialog, setDialog] = useState<DialogState>({ kind: 'closed' })
+
+  const userId =
+    auth.status === 'ready' && auth.session ? auth.session.user.id : null
 
   useEffect(() => {
     if (auth.status !== 'ready' || !auth.session || !slug) return
@@ -45,10 +70,19 @@ export function Board() {
         }
         if (cancelled) return
         if (!membership) {
-          setLoad({ status: 'error', message: 'Could not register membership' })
+          setLoad({
+            status: 'error',
+            message: 'Could not register membership',
+          })
           return
         }
-        setLoad({ status: 'ready', board, membership })
+        const [cats, sticks] = await Promise.all([
+          listCategories(board.id),
+          listStickers(board.id),
+        ])
+        if (cancelled) return
+        setLoad({ status: 'ready', board, membership, categories: cats })
+        setStickers(sticks)
       } catch (err) {
         if (cancelled) return
         setLoad({
@@ -64,9 +98,54 @@ export function Board() {
     }
   }, [auth, slug])
 
+  const refreshStickers = useCallback(async (boardId: string) => {
+    const fresh = await listStickers(boardId)
+    setStickers(fresh)
+  }, [])
+
   function handleNameSubmit(name: string) {
     setStoredDisplayName(name)
     setDisplayName(name)
+  }
+
+  async function handleCreate(input: {
+    title: string
+    description: string
+    categoryId: string
+  }) {
+    if (load.status !== 'ready' || !userId || !displayName) return
+    await createSticker({
+      boardId: load.board.id,
+      categoryId: input.categoryId,
+      title: input.title,
+      description: input.description || undefined,
+      authorId: userId,
+      authorName: displayName,
+    })
+    setDialog({ kind: 'closed' })
+    await refreshStickers(load.board.id)
+  }
+
+  async function handleEdit(input: {
+    title: string
+    description: string
+    categoryId: string
+  }) {
+    if (load.status !== 'ready' || dialog.kind !== 'edit') return
+    await updateSticker(dialog.sticker.id, {
+      title: input.title,
+      description: input.description || null,
+      categoryId: input.categoryId,
+    })
+    setDialog({ kind: 'closed' })
+    await refreshStickers(load.board.id)
+  }
+
+  async function handleDelete(sticker: Sticker) {
+    if (load.status !== 'ready') return
+    if (!confirm(`Delete "${sticker.title}"?`)) return
+    await deleteSticker(sticker.id)
+    await refreshStickers(load.board.id)
   }
 
   if (auth.status === 'unconfigured') {
@@ -88,16 +167,14 @@ export function Board() {
       </Centered>
     )
   }
-  if (load.status === 'error') {
-    return <Centered>{load.message}</Centered>
-  }
+  if (load.status === 'error') return <Centered>{load.message}</Centered>
 
-  const { board, membership } = load
+  const { board, membership, categories } = load
 
   return (
     <>
       <div className="border-border-soft bg-surface-card border-b px-6 py-4">
-        <div className="mx-auto flex max-w-6xl items-center justify-between">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between">
           <div>
             <h1 className="text-text-primary text-lg font-semibold">
               {board.name}
@@ -107,23 +184,65 @@ export function Board() {
               {displayName ? ` · ${displayName}` : ''}
             </p>
           </div>
-          {membership.role === 'admin' && (
-            <Link
-              to={`/b/${board.slug}/admin`}
-              className="rounded-pill border-border-soft bg-surface-card text-text-primary border px-4 py-2 text-sm font-medium"
-            >
-              Admin panel
-            </Link>
-          )}
+          <div className="flex items-center gap-2">
+            {membership.role === 'admin' && (
+              <Link
+                to={`/b/${board.slug}/admin`}
+                className="rounded-pill border-border-soft bg-surface-card text-text-primary border px-4 py-2 text-sm font-medium"
+              >
+                Admin panel
+              </Link>
+            )}
+            {displayName && categories[0] && (
+              <button
+                type="button"
+                onClick={() =>
+                  setDialog({ kind: 'create', categoryId: categories[0].id })
+                }
+                className="rounded-pill bg-surface-inverse text-surface-page px-4 py-2 text-sm font-semibold"
+              >
+                + Add sticker
+              </button>
+            )}
+          </div>
         </div>
       </div>
-      <div className="mx-auto max-w-6xl px-6 py-16 text-center">
-        <p className="text-text-secondary">
-          The board is empty for now. Stickers and categories arrive in M2.
-        </p>
+
+      <div className="mx-auto w-full max-w-[1440px] px-6 py-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          {categories.map((cat) => (
+            <CategoryColumn
+              key={cat.id}
+              category={cat}
+              stickers={stickers.filter((s) => s.category_id === cat.id)}
+              currentUserId={userId}
+              onAdd={(categoryId) => setDialog({ kind: 'create', categoryId })}
+              onEdit={(sticker) => setDialog({ kind: 'edit', sticker })}
+              onDelete={handleDelete}
+            />
+          ))}
+        </div>
       </div>
+
       {!displayName && (
         <DisplayNameDialog boardName={board.name} onSubmit={handleNameSubmit} />
+      )}
+
+      {dialog.kind === 'create' && displayName && (
+        <StickerDialog
+          mode={{ kind: 'create', categoryId: dialog.categoryId }}
+          categories={categories}
+          onCancel={() => setDialog({ kind: 'closed' })}
+          onSubmit={handleCreate}
+        />
+      )}
+      {dialog.kind === 'edit' && (
+        <StickerDialog
+          mode={{ kind: 'edit', sticker: dialog.sticker }}
+          categories={categories}
+          onCancel={() => setDialog({ kind: 'closed' })}
+          onSubmit={handleEdit}
+        />
       )}
     </>
   )

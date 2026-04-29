@@ -1,0 +1,91 @@
+import { supabase } from './supabase'
+
+export type Sticker = {
+  id: string
+  board_id: string
+  category_id: string
+  title: string
+  description: string | null
+  color: string | null
+  author_id: string | null
+  author_name: string
+  position: number
+  created_at: string
+  updated_at: string
+}
+
+export type CreateStickerInput = {
+  boardId: string
+  categoryId: string
+  title: string
+  description?: string
+  color?: string
+  authorId: string
+  authorName: string
+}
+
+export type UpdateStickerInput = {
+  title?: string
+  description?: string | null
+  categoryId?: string
+  color?: string | null
+}
+
+function client() {
+  if (!supabase) throw new Error('Supabase client is not configured')
+  return supabase
+}
+
+export async function listStickers(boardId: string): Promise<Sticker[]> {
+  const { data, error } = await client()
+    .from('stickers')
+    .select('*')
+    .eq('board_id', boardId)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as Sticker[]
+}
+
+export async function createSticker(
+  input: CreateStickerInput,
+): Promise<Sticker> {
+  const { data, error } = await client()
+    .from('stickers')
+    .insert({
+      board_id: input.boardId,
+      category_id: input.categoryId,
+      title: input.title,
+      description: input.description ?? null,
+      color: input.color ?? null,
+      author_id: input.authorId,
+      author_name: input.authorName,
+    })
+    .select()
+    .single()
+  if (error) throw error
+  return data as Sticker
+}
+
+export async function updateSticker(
+  id: string,
+  patch: UpdateStickerInput,
+): Promise<Sticker> {
+  const row: Record<string, unknown> = {}
+  if (patch.title !== undefined) row.title = patch.title
+  if (patch.description !== undefined) row.description = patch.description
+  if (patch.categoryId !== undefined) row.category_id = patch.categoryId
+  if (patch.color !== undefined) row.color = patch.color
+  const { data, error } = await client()
+    .from('stickers')
+    .update(row)
+    .eq('id', id)
+    .select()
+    .single()
+  if (error) throw error
+  return data as Sticker
+}
+
+export async function deleteSticker(id: string): Promise<void> {
+  const { error } = await client().from('stickers').delete().eq('id', id)
+  if (error) throw error
+}
