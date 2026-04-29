@@ -69,6 +69,17 @@ export async function updateOwnDisplayName(
   if (error) throw error
 }
 
+export async function setBoardLocked(
+  boardId: string,
+  isLocked: boolean,
+): Promise<void> {
+  const { error } = await client()
+    .from('boards')
+    .update({ is_locked: isLocked })
+    .eq('id', boardId)
+  if (error) throw error
+}
+
 export async function joinBoardAsUser(
   boardId: string,
   userId: string,

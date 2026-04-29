@@ -12,6 +12,7 @@ import {
 import { useAuth } from '../hooks/useAuth'
 import { useRealtimeStickers } from '../hooks/useRealtimeStickers'
 import { useRealtimeReactions } from '../hooks/useRealtimeReactions'
+import { useRealtimeBoard } from '../hooks/useRealtimeBoard'
 import { usePresence } from '../hooks/usePresence'
 import {
   getBoardBySlug,
@@ -126,6 +127,10 @@ export function Board() {
       cancelled = true
     }
   }, [auth, slug])
+
+  useRealtimeBoard(boardId, (board) => {
+    setLoad((prev) => (prev.status === 'ready' ? { ...prev, board } : prev))
+  })
 
   useRealtimeStickers(boardId, {
     onInsert: (sticker) =>
@@ -325,9 +330,26 @@ export function Board() {
   if (load.status === 'error') return <Centered>{load.message}</Centered>
 
   const { board, membership, categories } = load
+  const isAdmin = membership.role === 'admin'
+  const isLocked = board.is_locked
+  const canWrite = isAdmin || !isLocked
 
   return (
     <>
+      {isLocked && (
+        <div className="bg-surface-inverse text-surface-page">
+          <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-6 py-2 text-sm">
+            <span className="rounded-pill bg-sticker-product text-text-primary px-2 py-0.5 text-xs font-semibold">
+              Locked
+            </span>
+            <span>
+              {isAdmin
+                ? "You've locked this board. Visitors can read but can't edit."
+                : 'This board is locked by an admin. Read-only mode.'}
+            </span>
+          </div>
+        </div>
+      )}
       <div className="border-border-soft bg-surface-card border-b px-6 py-4">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4">
           <div className="min-w-0">
@@ -341,7 +363,7 @@ export function Board() {
           </div>
           <div className="flex items-center gap-3">
             <PresenceStack present={present} />
-            {membership.role === 'admin' && (
+            {isAdmin && (
               <Link
                 to={`/b/${board.slug}/admin`}
                 className="rounded-pill border-border-soft bg-surface-card text-text-primary border px-4 py-2 text-sm font-medium"
@@ -349,7 +371,7 @@ export function Board() {
                 Admin panel
               </Link>
             )}
-            {displayName && categories[0] && (
+            {displayName && categories[0] && canWrite && (
               <button
                 type="button"
                 onClick={() =>
@@ -380,7 +402,8 @@ export function Board() {
                   .sort((a, b) => a.position - b.position)}
                 reactionsByStickerId={reactionsByStickerId}
                 currentUserId={userId}
-                isAdmin={membership.role === 'admin'}
+                isAdmin={isAdmin}
+                isLocked={isLocked}
                 onAdd={(categoryId) =>
                   setDialog({ kind: 'create', categoryId })
                 }

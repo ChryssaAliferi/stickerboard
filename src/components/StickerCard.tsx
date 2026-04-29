@@ -35,6 +35,7 @@ type Props = {
   reactions: Reaction[]
   fallbackColor: string
   canModerate: boolean
+  canReact: boolean
   currentUserId: string | null
   onEdit?: () => void
   onDelete?: () => void
@@ -46,6 +47,7 @@ export function StickerCard({
   reactions,
   fallbackColor,
   canModerate,
+  canReact,
   currentUserId,
   onEdit,
   onDelete,
@@ -110,6 +112,7 @@ export function StickerCard({
       <ReactionBar
         reactions={reactions}
         currentUserId={currentUserId}
+        canReact={canReact}
         onToggle={onToggleReaction}
       />
     </div>

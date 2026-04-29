@@ -11,6 +11,7 @@ type Props = {
   reactionsByStickerId: Map<string, Reaction[]>
   currentUserId: string | null
   isAdmin: boolean
+  isLocked: boolean
   onAdd: (categoryId: string) => void
   onEdit: (sticker: Sticker) => void
   onDelete: (sticker: Sticker) => void
@@ -23,11 +24,13 @@ export function CategoryColumn({
   reactionsByStickerId,
   currentUserId,
   isAdmin,
+  isLocked,
   onAdd,
   onEdit,
   onDelete,
   onToggleReaction,
 }: Props) {
+  const canWrite = isAdmin || !isLocked
   const { setNodeRef, isOver } = useDroppable({
     id: `column:${category.id}`,
     data: { type: 'column', categoryId: category.id },
@@ -47,14 +50,16 @@ export function CategoryColumn({
           </h2>
           <span className="text-text-muted text-xs">{stickers.length}</span>
         </div>
-        <button
-          type="button"
-          aria-label={`Add sticker to ${category.name}`}
-          onClick={() => onAdd(category.id)}
-          className="text-text-secondary hover:text-text-primary"
-        >
-          +
-        </button>
+        {canWrite && (
+          <button
+            type="button"
+            aria-label={`Add sticker to ${category.name}`}
+            onClick={() => onAdd(category.id)}
+            className="text-text-secondary hover:text-text-primary"
+          >
+            +
+          </button>
+        )}
       </header>
       <div
         ref={setNodeRef}
@@ -67,17 +72,21 @@ export function CategoryColumn({
           strategy={verticalListSortingStrategy}
         >
           {stickers.length === 0 ? (
-            <button
-              type="button"
-              onClick={() => onAdd(category.id)}
-              className="border-border-soft text-text-muted hover:border-text-secondary hover:text-text-secondary rounded-md border border-dashed px-4 py-6 text-center text-xs"
-            >
-              + Add a sticker
-            </button>
+            canWrite ? (
+              <button
+                type="button"
+                onClick={() => onAdd(category.id)}
+                className="border-border-soft text-text-muted hover:border-text-secondary hover:text-text-secondary rounded-md border border-dashed px-4 py-6 text-center text-xs"
+              >
+                + Add a sticker
+              </button>
+            ) : (
+              <p className="text-text-muted px-2 text-center text-xs">Empty</p>
+            )
           ) : (
             stickers.map((sticker) => {
               const isOwn = sticker.author_id === currentUserId
-              const canModerate = isOwn || isAdmin
+              const canModerate = isAdmin || (isOwn && !isLocked)
               return (
                 <SortableSticker
                   key={sticker.id}
@@ -86,6 +95,7 @@ export function CategoryColumn({
                   fallbackColor={category.color}
                   canModerate={canModerate}
                   canDrag={canModerate}
+                  canReact={isAdmin || !isLocked}
                   currentUserId={currentUserId}
                   onEdit={() => onEdit(sticker)}
                   onDelete={() => onDelete(sticker)}

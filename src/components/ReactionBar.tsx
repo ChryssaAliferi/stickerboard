@@ -21,10 +21,16 @@ const LABEL: Record<ReactionType, string> = {
 type Props = {
   reactions: Reaction[]
   currentUserId: string | null
+  canReact: boolean
   onToggle: (type: ReactionType) => void
 }
 
-export function ReactionBar({ reactions, currentUserId, onToggle }: Props) {
+export function ReactionBar({
+  reactions,
+  currentUserId,
+  canReact,
+  onToggle,
+}: Props) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {REACTION_TYPES.map((type) => {
@@ -40,7 +46,7 @@ export function ReactionBar({ reactions, currentUserId, onToggle }: Props) {
             aria-label={LABEL[type]}
             title={LABEL[type]}
             onClick={() => onToggle(type)}
-            disabled={!currentUserId}
+            disabled={!currentUserId || !canReact}
             className={`rounded-pill flex items-center gap-1 px-2 py-1 text-xs transition-colors ${
               isMine
                 ? 'ring-text-primary/15 bg-white/90 ring-1'

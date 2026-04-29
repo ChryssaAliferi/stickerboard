@@ -10,6 +10,7 @@ type Props = {
   fallbackColor: string
   canModerate: boolean
   canDrag: boolean
+  canReact: boolean
   currentUserId: string | null
   onEdit: () => void
   onDelete: () => void
