@@ -24,6 +24,7 @@ A shared sticker board for ideas, retrospectives, and brainstorming sessions. Op
 - [How key pieces work](#how-key-pieces-work)
 - [Project structure](#project-structure)
 - [Scripts](#scripts)
+- [Tests](#tests)
 - [Deploying to Vercel](#deploying-to-vercel)
 - [Open-source hygiene (don't leak secrets)](#open-source-hygiene-dont-leak-secrets)
 - [FAQ](#faq)
@@ -59,6 +60,7 @@ A shared sticker board for ideas, retrospectives, and brainstorming sessions. Op
 | Backend / DB | **Supabase** (Postgres + Realtime + Auth + RLS)           | A managed Postgres with realtime change feeds and row-level security baked in. Removes 90% of the "build a backend" work.                                                                |
 | Auth         | **Supabase Anonymous Sign-Ins**                           | An open-link board needs identity (so RLS can say "you can edit your own stickers") but shouldn't force signup. Anonymous sessions give every visitor a stable user ID without an email. |
 | Export       | **papaparse**                                             | Tiny, handles quoting / Unicode / BOM correctly. Runs entirely in the browser; no server endpoint.                                                                                       |
+| Testing      | **Vitest + Testing Library + jsdom**                      | Vitest reuses the Vite pipeline, so tests run in ~1 s. Testing Library is the conventional React component-test stack; jsdom gives us a DOM without booting a browser.                   |
 | Hosting      | **Vercel** for the frontend, **Supabase** for the backend | Both have generous free tiers; both auto-deploy from a Git push.                                                                                                                         |
 
 **Design source of truth:** [`stickerboard.pen`](./stickerboard.pen) (Pencil). Every screen and component in the React app traces back to a frame in this file — colors, radii, shadow values are pulled directly from the Pencil tokens.
@@ -299,6 +301,7 @@ If the persist fails (e.g. RLS blocks because the user isn't the author), we sur
 ├── stickerboard.pen             ← Pencil designs (5 screens)
 ├── LICENSE                      ← MIT
 ├── vercel.json                  ← SPA rewrite for client routing
+├── vitest.config.ts             ← jsdom + Testing Library setup
 ├── .env.example                 ← env-var contract
 │
 ├── src/
@@ -309,14 +312,14 @@ If the persist fails (e.g. RLS blocks because the user isn't the author), we sur
 │   │
 │   ├── components/              ← presentational + small wrappers
 │   │   ├── AppShell.tsx
-│   │   ├── StickerCard.tsx
+│   │   ├── StickerCard.tsx          (+ .test.tsx)
 │   │   ├── SortableSticker.tsx
 │   │   ├── CategoryColumn.tsx
 │   │   ├── StickerDialog.tsx
-│   │   ├── ReactionBar.tsx
+│   │   ├── ReactionBar.tsx          (+ .test.tsx)
 │   │   ├── PresenceStack.tsx
 │   │   ├── MobileCategoryTabs.tsx
-│   │   ├── DisplayNameDialog.tsx
+│   │   ├── DisplayNameDialog.tsx    (+ .test.tsx)
 │   │   ├── Skeleton.tsx
 │   │   ├── Toast.tsx
 │   │   ├── ToastContext.ts
@@ -342,16 +345,19 @@ If the persist fails (e.g. RLS blocks because the user isn't the author), we sur
 │   │   ├── stickers.ts          ← list/create/update/delete/move
 │   │   ├── reactions.ts         ← list/toggle
 │   │   ├── members.ts           ← list/setRole/remove
-│   │   ├── export.ts            ← CSV generation via papaparse
+│   │   ├── export.ts            ← CSV generation via papaparse  (+ .test.ts)
 │   │   ├── download.ts          ← Blob → file download
-│   │   ├── slug.ts              ← name → URL slug
-│   │   ├── time.ts              ← relative-time formatter
+│   │   ├── slug.ts              ← name → URL slug               (+ .test.ts)
+│   │   ├── time.ts              ← relative-time formatter       (+ .test.ts)
 │   │   └── storage.ts           ← localStorage display-name
 │   │
-│   └── routes/
-│       ├── Landing.tsx          ← /
-│       ├── Board.tsx            ← /b/:slug
-│       └── Admin.tsx            ← /b/:slug/admin
+│   ├── routes/
+│   │   ├── Landing.tsx          ← /
+│   │   ├── Board.tsx            ← /b/:slug
+│   │   └── Admin.tsx            ← /b/:slug/admin
+│   │
+│   └── test/
+│       └── setup.ts             ← jest-dom matchers + cleanup() per test
 │
 ├── supabase/
 │   ├── config.toml              ← supabase init output
@@ -381,9 +387,27 @@ If the persist fails (e.g. RLS blocks because the user isn't the author), we sur
 | `npm run lint`         | ESLint over the whole `src/` tree                                   |
 | `npm run format`       | Prettier write                                                      |
 | `npm run format:check` | Prettier check (CI-friendly)                                        |
-| `npm test`             | Vitest in watch mode                                                |
-| `npm run test:run`     | Vitest single run (CI-friendly)                                     |
+| `npm test`             | Vitest in watch mode (re-runs on save)                              |
+| `npm run test:run`     | Vitest single run, exits non-zero on failure (CI-friendly)          |
 | `./scripts/db-dump.sh` | Snapshot schema + data of the linked Supabase project to `backups/` |
+
+---
+
+## Tests
+
+Vitest + Testing Library, configured in `vitest.config.ts` to use a jsdom environment. Tests live next to the source they cover (`foo.ts` → `foo.test.ts`).
+
+Currently covered (~42 tests, runs in ~1 s):
+
+- **Pure helpers** — `slug.ts` (URL-friendly slugs), `time.ts` (relative timestamps), and `export.ts`'s `buildExportRows` + `rowsToCsv` (CSV row construction, BOM, escaping, Unicode round-trip).
+- **Components** — `StickerCard`, `ReactionBar`, `DisplayNameDialog`. Render output, accessibility queries, callback firing, prop-driven gating (e.g. Edit/Delete only when `canModerate`, reaction buttons disabled when locked).
+
+**Not yet covered**:
+
+- Hooks that talk to Supabase (`useAuth`, `useRealtime*`, `usePresence`) — these would need a Supabase client mock.
+- Integration tests that drive `Board.tsx` end-to-end against a mocked backend.
+
+Add tests for any new pure logic before opening a PR. Component tests are appreciated but not enforced.
 
 ---
 
