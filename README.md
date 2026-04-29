@@ -155,7 +155,7 @@ supabase link --project-ref YOUR-PROJECT-REF       # connects this folder
 supabase db push                                   # runs every migration in order
 ```
 
-Where to find your **project ref**: in the Supabase URL, e.g. `<PROJECT-REF>` for `https://<PROJECT-REF>.supabase.co`.
+Where to find your **project ref**: it's the 20-character subdomain in your Supabase project URL — `https://<PROJECT-REF>.supabase.co`. You can also see it in the dashboard at *Settings → General → Reference ID*.
 
 After this, you'll have:
 
