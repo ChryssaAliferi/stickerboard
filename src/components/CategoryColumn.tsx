@@ -1,13 +1,16 @@
+import { useDroppable } from '@dnd-kit/core'
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { Category } from '../lib/categories'
 import type { Sticker } from '../lib/stickers'
 import type { Reaction, ReactionType } from '../lib/reactions'
-import { StickerCard } from './StickerCard'
+import { SortableSticker } from './SortableSticker'
 
 type Props = {
   category: Category
   stickers: Sticker[]
   reactionsByStickerId: Map<string, Reaction[]>
   currentUserId: string | null
+  isAdmin: boolean
   onAdd: (categoryId: string) => void
   onEdit: (sticker: Sticker) => void
   onDelete: (sticker: Sticker) => void
@@ -19,11 +22,18 @@ export function CategoryColumn({
   stickers,
   reactionsByStickerId,
   currentUserId,
+  isAdmin,
   onAdd,
   onEdit,
   onDelete,
   onToggleReaction,
 }: Props) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: `column:${category.id}`,
+    data: { type: 'column', categoryId: category.id },
+  })
+
+  const stickerIds = stickers.map((s) => s.id)
   return (
     <div className="flex w-full min-w-0 flex-col gap-3">
       <header className="flex items-center justify-between px-1 py-2">
@@ -46,30 +56,46 @@ export function CategoryColumn({
           +
         </button>
       </header>
-      <div className="flex flex-col gap-3">
-        {stickers.length === 0 ? (
-          <button
-            type="button"
-            onClick={() => onAdd(category.id)}
-            className="border-border-soft text-text-muted hover:border-text-secondary hover:text-text-secondary rounded-md border border-dashed px-4 py-6 text-center text-xs"
-          >
-            + Add a sticker
-          </button>
-        ) : (
-          stickers.map((sticker) => (
-            <StickerCard
-              key={sticker.id}
-              sticker={sticker}
-              reactions={reactionsByStickerId.get(sticker.id) ?? []}
-              fallbackColor={category.color}
-              isOwn={sticker.author_id === currentUserId}
-              currentUserId={currentUserId}
-              onEdit={() => onEdit(sticker)}
-              onDelete={() => onDelete(sticker)}
-              onToggleReaction={(type) => onToggleReaction(sticker.id, type)}
-            />
-          ))
-        )}
+      <div
+        ref={setNodeRef}
+        className={`flex min-h-[80px] flex-col gap-3 rounded-md transition-colors ${
+          isOver ? 'bg-surface-muted/60' : ''
+        }`}
+      >
+        <SortableContext
+          items={stickerIds}
+          strategy={verticalListSortingStrategy}
+        >
+          {stickers.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => onAdd(category.id)}
+              className="border-border-soft text-text-muted hover:border-text-secondary hover:text-text-secondary rounded-md border border-dashed px-4 py-6 text-center text-xs"
+            >
+              + Add a sticker
+            </button>
+          ) : (
+            stickers.map((sticker) => {
+              const isOwn = sticker.author_id === currentUserId
+              return (
+                <SortableSticker
+                  key={sticker.id}
+                  sticker={sticker}
+                  reactions={reactionsByStickerId.get(sticker.id) ?? []}
+                  fallbackColor={category.color}
+                  isOwn={isOwn}
+                  canDrag={isOwn || isAdmin}
+                  currentUserId={currentUserId}
+                  onEdit={() => onEdit(sticker)}
+                  onDelete={() => onDelete(sticker)}
+                  onToggleReaction={(type) =>
+                    onToggleReaction(sticker.id, type)
+                  }
+                />
+              )
+            })
+          )}
+        </SortableContext>
       </div>
     </div>
   )

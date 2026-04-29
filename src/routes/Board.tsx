@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import {
+  DndContext,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  closestCorners,
+  type DragEndEvent,
+} from '@dnd-kit/core'
 import { useAuth } from '../hooks/useAuth'
 import { useRealtimeStickers } from '../hooks/useRealtimeStickers'
 import { useRealtimeReactions } from '../hooks/useRealtimeReactions'
@@ -16,6 +25,7 @@ import {
   createSticker,
   deleteSticker,
   listStickers,
+  persistStickerMove,
   updateSticker,
   type Sticker,
 } from '../lib/stickers'
@@ -191,6 +201,98 @@ export function Board() {
     await toggleReaction({ stickerId, userId, type })
   }
 
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 200, tolerance: 6 },
+    }),
+  )
+
+  async function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event
+    if (!over) return
+
+    const draggedId = String(active.id)
+    if (draggedId === String(over.id)) return
+
+    const dragged = stickers.find((s) => s.id === draggedId)
+    if (!dragged) return
+
+    const fromCategoryId = dragged.category_id
+    let toCategoryId: string
+    let toIndex: number
+
+    const overId = String(over.id)
+    if (overId.startsWith('column:')) {
+      toCategoryId = overId.slice('column:'.length)
+      toIndex = stickers.filter((s) => s.category_id === toCategoryId).length
+      if (fromCategoryId === toCategoryId) toIndex = Math.max(0, toIndex - 1)
+    } else {
+      const overSticker = stickers.find((s) => s.id === overId)
+      if (!overSticker) return
+      toCategoryId = overSticker.category_id
+      const destBefore = stickers
+        .filter((s) => s.category_id === toCategoryId)
+        .sort((a, b) => a.position - b.position)
+      toIndex = destBefore.findIndex((s) => s.id === overId)
+    }
+
+    const sourceList = stickers
+      .filter((s) => s.category_id === fromCategoryId && s.id !== draggedId)
+      .sort((a, b) => a.position - b.position)
+
+    const destBaseline =
+      fromCategoryId === toCategoryId
+        ? sourceList
+        : stickers
+            .filter((s) => s.category_id === toCategoryId)
+            .sort((a, b) => a.position - b.position)
+
+    const newDest = [
+      ...destBaseline.slice(0, toIndex),
+      dragged,
+      ...destBaseline.slice(toIndex),
+    ]
+
+    // Optimistic local update
+    setStickers((prev) =>
+      prev.map((s) => {
+        if (s.id === draggedId) {
+          return {
+            ...s,
+            category_id: toCategoryId,
+            position: newDest.findIndex((x) => x.id === draggedId),
+          }
+        }
+        const inSource =
+          fromCategoryId !== toCategoryId &&
+          s.category_id === fromCategoryId &&
+          sourceList.some((x) => x.id === s.id)
+        if (inSource) {
+          return { ...s, position: sourceList.findIndex((x) => x.id === s.id) }
+        }
+        const inDest = newDest.some((x) => x.id === s.id)
+        if (inDest) {
+          return { ...s, position: newDest.findIndex((x) => x.id === s.id) }
+        }
+        return s
+      }),
+    )
+
+    try {
+      await persistStickerMove({
+        stickerId: draggedId,
+        toCategoryId,
+        sourceColumnIds:
+          fromCategoryId === toCategoryId ? null : sourceList.map((s) => s.id),
+        destColumnIds: newDest.map((s) => s.id),
+      })
+    } catch (err) {
+      console.error('move failed', err)
+      // Realtime will reconcile from authoritative server state.
+    }
+  }
+
   if (auth.status === 'unconfigured') {
     return <Centered>Supabase is not configured.</Centered>
   }
@@ -253,21 +355,32 @@ export function Board() {
       </div>
 
       <div className="mx-auto w-full max-w-[1440px] px-6 py-6">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-          {categories.map((cat) => (
-            <CategoryColumn
-              key={cat.id}
-              category={cat}
-              stickers={stickers.filter((s) => s.category_id === cat.id)}
-              reactionsByStickerId={reactionsByStickerId}
-              currentUserId={userId}
-              onAdd={(categoryId) => setDialog({ kind: 'create', categoryId })}
-              onEdit={(sticker) => setDialog({ kind: 'edit', sticker })}
-              onDelete={handleDelete}
-              onToggleReaction={handleToggleReaction}
-            />
-          ))}
-        </div>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCorners}
+          onDragEnd={handleDragEnd}
+        >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            {categories.map((cat) => (
+              <CategoryColumn
+                key={cat.id}
+                category={cat}
+                stickers={stickers
+                  .filter((s) => s.category_id === cat.id)
+                  .sort((a, b) => a.position - b.position)}
+                reactionsByStickerId={reactionsByStickerId}
+                currentUserId={userId}
+                isAdmin={membership.role === 'admin'}
+                onAdd={(categoryId) =>
+                  setDialog({ kind: 'create', categoryId })
+                }
+                onEdit={(sticker) => setDialog({ kind: 'edit', sticker })}
+                onDelete={handleDelete}
+                onToggleReaction={handleToggleReaction}
+              />
+            ))}
+          </div>
+        </DndContext>
       </div>
 
       {!displayName && (

@@ -41,7 +41,7 @@ export async function listStickers(boardId: string): Promise<Sticker[]> {
     .from('stickers')
     .select('*')
     .eq('board_id', boardId)
-    .order('created_at', { ascending: false })
+    .order('position', { ascending: true })
   if (error) throw error
   return (data ?? []) as Sticker[]
 }
@@ -88,4 +88,35 @@ export async function updateSticker(
 export async function deleteSticker(id: string): Promise<void> {
   const { error } = await client().from('stickers').delete().eq('id', id)
   if (error) throw error
+}
+
+/**
+ * Persist a drag-and-drop move. Pass the new ordering of each affected
+ * column as an array of sticker IDs; this function renumbers `position`
+ * to the array index and updates `category_id` on the moved sticker.
+ *
+ * `sourceColumnIds` should be null when the move stays within one column.
+ */
+export async function persistStickerMove(input: {
+  stickerId: string
+  toCategoryId: string
+  sourceColumnIds: string[] | null
+  destColumnIds: string[]
+}): Promise<void> {
+  const sb = client()
+  const updates: PromiseLike<unknown>[] = []
+
+  if (input.sourceColumnIds) {
+    input.sourceColumnIds.forEach((id, i) => {
+      updates.push(sb.from('stickers').update({ position: i }).eq('id', id))
+    })
+  }
+
+  input.destColumnIds.forEach((id, i) => {
+    const patch: Record<string, unknown> = { position: i }
+    if (id === input.stickerId) patch.category_id = input.toCategoryId
+    updates.push(sb.from('stickers').update(patch).eq('id', id))
+  })
+
+  await Promise.all(updates)
 }
