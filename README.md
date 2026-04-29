@@ -8,7 +8,7 @@ A shared sticker board for ideas, retrospectives, and brainstorming sessions. Op
 >
 > 🧑‍💻 **Who it's for**: Teams running async retros, workshops, or quick group brainstorms. Anyone who wants a "drop your idea here, see what others think" surface that works the moment you share a link.
 
-![Stickerboard — six pastel sticker columns with reactions and presence avatars](./docs/hero.png)
+![Stickerboard board view: six pastel category columns (Product Ideas, Improvements, Customer Pain Points, Technical Debt, Questions, Risks) filled with stickers showing titles, descriptions, author chips, and reaction counts; presence avatars and an Add-sticker button in the top bar](./docs/hero.png)
 
 **Live demo:** _coming soon_ — drop your Vercel URL here once you deploy.
 
