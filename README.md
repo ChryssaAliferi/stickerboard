@@ -1,52 +1,118 @@
 # Stickerboard
 
-A shared sticker board for ideas, retros, and brainstorms. Open a link, drop a sticker, react, drag — everyone sees it live.
+A shared sticker board for ideas, retrospectives, and brainstorming sessions. Open a link, drop a sticker, react to others, drag it where it belongs — everyone in the room sees it live.
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-black) ![Stack](https://img.shields.io/badge/stack-Vite%20%C2%B7%20React%2019%20%C2%B7%20TS%20%C2%B7%20Supabase-blue)
 
-> **Status:** v1 feature-complete (M0–M9). M10 deployment ships next. See [`PLAN.md`](./PLAN.md) for milestones.
+> 🎯 **What this is**: Think Miro / FigJam / Mural, but tiny, focused on sticky notes only, and free to self-host. Built to demonstrate that real-time collaboration doesn't require a custom backend.
+>
+> 🧑‍💻 **Who it's for**: Teams running async retros, workshops, or quick group brainstorms. Anyone who wants a "drop your idea here, see what others think" surface that works the moment you share a link.
+
+<!-- Add a hero screenshot or GIF here once deployed: -->
+<!-- ![Stickerboard demo](./docs/hero.gif) -->
+
+---
+
+## Table of contents
+
+- [Features](#features)
+- [Tech stack and why](#tech-stack-and-why)
+- [Architecture at a glance](#architecture-at-a-glance)
+- [Quick start (local dev)](#quick-start-local-dev)
+- [Walkthrough](#walkthrough)
+- [Database schema](#database-schema)
+- [How key pieces work](#how-key-pieces-work)
+- [Project structure](#project-structure)
+- [Scripts](#scripts)
+- [Deploying to Vercel](#deploying-to-vercel)
+- [Open-source hygiene (don't leak secrets)](#open-source-hygiene-dont-leak-secrets)
+- [FAQ](#faq)
+- [Troubleshooting](#troubleshooting)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [License](#license)
 
 ---
 
 ## Features
 
-- 🔗 **Open boards** — share a link, anyone with it can join (anonymous Supabase session, no signup)
-- 🟨 **Stickers in 6 default categories** — Product Ideas, Improvements, Pain Points, Tech Debt, Questions, Risks (admin can add/rename/recolor/reorder)
-- ⚡ **Real-time collaboration** — stickers, reactions, presence avatars, and lock state all sync live via Supabase Realtime
-- 🎯 **Drag & drop** with `@dnd-kit` — reorder within a column, move between columns, touch + keyboard supported
-- 👍 ❤️ 🚀 ❓ **Reactions** — toggle one of four types per sticker, counts update across clients
-- 🛡 **Roles** — board creator is admin; admins moderate any sticker, manage categories and members, and lock the board
-- 🔒 **Lock board** — admin toggle that disables non-admin writes; all clients see a "Locked" banner instantly
-- 📥 **CSV export** — one click, UTF-8 with BOM, includes sticker content + reaction counts
-- 📱 **Responsive** — desktop grid, mobile pill-tab layout
-- 🔔 **Toasts + error boundary** — user-facing failure messages, route-level safety net
+- 🔗 **Open boards** — share a link, anyone with it can join. No signup, no accounts to manage.
+- 🟨 **Stickers in 6 default categories** — Product Ideas, Improvements, Customer Pain Points, Technical Debt, Questions, Risks. Admins can rename, recolor, reorder, or add new ones.
+- ⚡ **Real-time collaboration** — stickers, reactions, presence avatars, and the lock state sync across every browser within a few hundred milliseconds. No refresh needed.
+- 🎯 **Drag & drop** — reorder stickers within a column, move them between columns. Touch + keyboard supported.
+- 👍 ❤️ 🚀 ❓ **Reactions** — four types per sticker, toggle on/off, counts update live.
+- 🛡 **Roles** — board creator is admin; admins can moderate any sticker, manage categories and members, lock the board.
+- 🔒 **Lockable** — admin freezes the board after a session. Visitors keep read access; everyone sees a "Locked" banner instantly.
+- 📥 **CSV export** — one click, opens cleanly in Excel/Sheets, includes reaction counts and Unicode (Greek, CJK, Arabic, emoji all round-trip).
+- 📱 **Responsive** — desktop grid, mobile pill-tab layout.
+- 🔔 **Toasts + error boundary** — failures surface to the user; a top-level boundary catches render crashes.
 
 ---
 
-## Tech stack
+## Tech stack and why
 
-| Layer | Choice |
-|---|---|
-| Frontend | Vite + React 19 + TypeScript |
-| Styling | Tailwind v4 (`@tailwindcss/vite` plugin) with locked design tokens |
-| Routing | `react-router-dom` |
-| Drag & Drop | `@dnd-kit/core` + `@dnd-kit/sortable` |
-| Backend | Supabase (Postgres + Realtime + Auth + RLS) |
-| Auth | Supabase Anonymous Sign-Ins |
-| Export | `papaparse` (client-side CSV) |
-| Hosting | Vercel (frontend) + Supabase (managed backend) |
+| Layer        | Choice                                                    | Why this one                                                                                                                                                                             |
+| ------------ | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frontend     | **Vite + React 19 + TypeScript**                          | Fast dev loop, mature ecosystem, types catch issues before users do.                                                                                                                     |
+| Styling      | **Tailwind v4** with CSS `@theme` tokens                  | Tokens live next to the styles that use them; no separate config file. Tokens match the Pencil mocks exactly.                                                                            |
+| Routing      | **react-router-dom**                                      | Tiny, no router-as-framework lock-in. Three routes total (`/`, `/b/:slug`, `/b/:slug/admin`).                                                                                            |
+| Drag & drop  | **@dnd-kit**                                              | Accessible (keyboard support, ARIA), good touch handling, doesn't fight React 18+ concurrent rendering.                                                                                  |
+| Backend / DB | **Supabase** (Postgres + Realtime + Auth + RLS)           | A managed Postgres with realtime change feeds and row-level security baked in. Removes 90% of the "build a backend" work.                                                                |
+| Auth         | **Supabase Anonymous Sign-Ins**                           | An open-link board needs identity (so RLS can say "you can edit your own stickers") but shouldn't force signup. Anonymous sessions give every visitor a stable user ID without an email. |
+| Export       | **papaparse**                                             | Tiny, handles quoting / Unicode / BOM correctly. Runs entirely in the browser; no server endpoint.                                                                                       |
+| Hosting      | **Vercel** for the frontend, **Supabase** for the backend | Both have generous free tiers; both auto-deploy from a Git push.                                                                                                                         |
 
-Design source of truth: [`stickerboard.pen`](./stickerboard.pen) (Pencil).
+**Design source of truth:** [`stickerboard.pen`](./stickerboard.pen) (Pencil). Every screen and component in the React app traces back to a frame in this file — colors, radii, shadow values are pulled directly from the Pencil tokens.
 
 ---
 
-## Quick start
+## Architecture at a glance
+
+```
+┌─────────────────────┐                      ┌──────────────────────────┐
+│  Browser A (admin)  │                      │  Browser B (visitor)     │
+│  ─────────────────  │                      │  ──────────────────────  │
+│  React + Vite       │                      │  React + Vite            │
+│  @dnd-kit, Tailwind │                      │  @dnd-kit, Tailwind      │
+└──────────┬──────────┘                      └────────────┬─────────────┘
+           │                                              │
+           │ HTTPS (PostgREST)                            │ HTTPS (PostgREST)
+           │ WebSocket (Realtime)                         │ WebSocket (Realtime)
+           │                                              │
+           └────────────────────┬─────────────────────────┘
+                                │
+                         ┌──────▼─────────────────────────┐
+                         │  Supabase (managed)            │
+                         │  ┌──────────────────────────┐  │
+                         │  │ Postgres (RLS enforced)  │  │
+                         │  │  boards, categories,     │  │
+                         │  │  stickers, reactions,    │  │
+                         │  │  memberships             │  │
+                         │  └──────────────────────────┘  │
+                         │  ┌──────────────────────────┐  │
+                         │  │ Realtime broadcaster     │  │
+                         │  │ tails Postgres WAL,      │  │
+                         │  │ pushes change events     │  │
+                         │  └──────────────────────────┘  │
+                         │  ┌──────────────────────────┐  │
+                         │  │ Auth (anonymous + JWT)   │  │
+                         │  └──────────────────────────┘  │
+                         └────────────────────────────────┘
+```
+
+**The key idea**: when Browser A inserts a sticker, Postgres writes the row, Supabase Realtime sees the change in the WAL, broadcasts an `INSERT` event over the WebSocket, and Browser B's React state updates — usually under 300 ms. There's no server we maintain.
+
+---
+
+## Quick start (local dev)
 
 ### Prerequisites
 
-- Node.js ≥ 20 (`node --version`)
-- A Supabase project ([create one](https://supabase.com/dashboard/projects))
-- The Supabase CLI: `brew install supabase/tap/supabase` (or [other install paths](https://supabase.com/docs/guides/cli))
+| Tool             | Why               | Install                                           |
+| ---------------- | ----------------- | ------------------------------------------------- |
+| Node.js ≥ 20     | Runs Vite         | <https://nodejs.org/> or `brew install node`      |
+| Supabase project | Backend           | Free at <https://supabase.com/dashboard/projects> |
+| Supabase CLI     | Pushes migrations | `brew install supabase/tap/supabase`              |
 
 ### 1 · Clone and install
 
@@ -56,12 +122,14 @@ cd stickerboard
 npm install
 ```
 
-### 2 · Configure Supabase
+### 2 · Configure your Supabase project
 
-In your Supabase project dashboard:
+In <https://supabase.com/dashboard>:
 
-- **Authentication → Providers → Anonymous Sign-Ins**: toggle on. (The app uses anonymous sessions for the open-link join flow.)
-- Grab **Settings → API**: project URL and the **publishable key** (`sb_publishable_*`).
+1. **Authentication → Providers → Anonymous Sign-Ins**: toggle **on**. The app uses anonymous sessions for the open-link join flow; if this is off the app can't sign anyone in.
+2. **Settings → API**:
+   - Copy the **project URL** (looks like `https://xxxxxxxxxxxxxxxxxxxx.supabase.co`).
+   - Copy the **publishable key** (starts with `sb_publishable_`). This is the new public client key — safe to expose in the bundle. Don't copy the _secret_ key.
 
 ### 3 · Local env vars
 
@@ -69,27 +137,33 @@ In your Supabase project dashboard:
 cp .env.example .env.local
 ```
 
-Fill in:
+Open `.env.local` and fill in:
 
-```
+```env
 VITE_SUPABASE_URL=https://YOUR-PROJECT.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxxxxxx
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxxxxxxxxxx
 ```
 
-`.env.local` is gitignored. Real secrets must never be committed — see [open-source hygiene](#open-source-hygiene).
+`.env.local` is gitignored. Real secrets must never be committed — see [Open-source hygiene](#open-source-hygiene-dont-leak-secrets).
 
 ### 4 · Apply database migrations
 
-```bash
-# One-time setup
-supabase login
-supabase link --project-ref YOUR-PROJECT-REF
+The whole schema lives in `supabase/migrations/` as ordered SQL files. Push them to your project:
 
-# Apply schema + RLS
-supabase db push
+```bash
+supabase login                                     # opens a browser, do this once
+supabase link --project-ref YOUR-PROJECT-REF       # connects this folder
+supabase db push                                   # runs every migration in order
 ```
 
-This runs every file in `supabase/migrations/` in order. Result: `boards`, `categories`, `stickers`, `reactions`, `memberships` tables, RLS policies, triggers, and Realtime publication entries.
+Where to find your **project ref**: in the Supabase URL, e.g. `<PROJECT-REF>` for `https://<PROJECT-REF>.supabase.co`.
+
+After this, you'll have:
+
+- 5 tables: `boards`, `categories`, `stickers`, `reactions`, `memberships`
+- RLS policies: open-link reads, author-write, admin-all, lock model
+- 3 helper functions and 4 triggers (auto-admin on board creation, auto-position on sticker insert, etc.)
+- All four data tables published on the realtime channel with `REPLICA IDENTITY FULL`
 
 ### 5 · Run
 
@@ -97,21 +171,126 @@ This runs every file in `supabase/migrations/` in order. Result: `boards`, `cate
 npm run dev
 ```
 
-Open <http://localhost:5173>, name a board + yourself, hit **Create**. Open the same `/b/<slug>` URL in an incognito window to see realtime sync.
+Open <http://localhost:5173>. Pick a board name and a display name → **Create board** → you'll land on `/b/<slug>` as the admin. Open the same `/b/<slug>` URL in an incognito window to see the open-link join flow in action.
 
 ---
 
-## Scripts
+## Walkthrough
 
-| Command | What it does |
-|---|---|
-| `npm run dev` | Start Vite dev server |
-| `npm run build` | Type-check + build to `dist/` |
-| `npm run preview` | Serve the production build locally |
-| `npm run lint` | ESLint over `src/` |
-| `npm run format` | Prettier write |
-| `npm run format:check` | Prettier check (CI-friendly) |
-| `./scripts/db-dump.sh` | Manual snapshot of the linked Supabase project |
+A typical end-to-end use:
+
+### Creator's perspective
+
+1. Lands on `/`. Names the board ("Q2 Retro") and themself ("Maya"), clicks **Create board**.
+2. App creates the board row (`created_by` = anon UID), a Postgres trigger auto-creates the `admin` membership.
+3. App seeds the 6 default categories with their pastel colors.
+4. App redirects to `/b/q2-retro-7r2k4`. Maya sees an empty board and an "Admin panel" link in the top bar.
+5. She copies the URL and shares it in Slack.
+
+### Visitor's perspective
+
+6. Diego clicks the link. App signs him in anonymously, prompts for a display name, registers him as a `user`.
+7. He sees Maya's avatar in the presence stack, plus a "Live · 2 online" indicator. He drops a few stickers; they appear instantly on Maya's screen.
+8. He reacts 👍 to one of Maya's stickers; the count flips from 0 → 1 on her screen.
+
+### Wrapping up
+
+9. Session ends. Maya goes to **Admin panel → Board settings**, flips **Lock board**.
+10. Diego's screen instantly shows the dark "Locked" banner; his Add-sticker / drag / Edit buttons disappear.
+11. Maya goes to **Admin panel → Export**, clicks **Download CSV**, opens the file in Sheets and shares it with the team.
+
+---
+
+## Database schema
+
+All tables live in the `public` schema with RLS enabled.
+
+```
+boards                      categories                stickers
+─────────────               ─────────────             ─────────────
+id          uuid PK         id          uuid PK       id           uuid PK
+slug        text UNIQUE     board_id    uuid FK ──┐   board_id     uuid FK ──┐
+name        text            name        text      │   category_id  uuid FK ──┤
+is_locked   bool            color       text      │   title        text      │
+created_by  uuid (auth)     position    int       │   description  text      │
+created_at  timestamptz     created_at  ts        │   color        text      │
+                                                  │   author_id    uuid      │
+                                                  │   author_name  text      │
+                                                  │   position     int       │
+                                                  │   created_at   ts        │
+                                                  │   updated_at   ts        │
+                                                  ▼                          │
+memberships                              reactions                           │
+─────────────                            ─────────────                       │
+board_id     uuid FK ───┐                id          uuid PK                 │
+user_id      uuid FK    │                board_id    uuid FK (denorm) ───────┘
+role         enum       │                sticker_id  uuid FK
+display_name text       │                user_id     uuid FK
+created_at   ts         │                type        enum (like|love|impact|clarify)
+PRIMARY KEY  (board, u) │                created_at  ts
+                        │                UNIQUE (sticker, user, type)
+                        ▼
+                  (admin | user)
+```
+
+Key invariants enforced at the DB level:
+
+- **Author can't fake another author**: `stickers.author_id = auth.uid()` is checked on insert (RLS).
+- **One reaction-per-type-per-user**: enforced by the unique constraint, which the realtime client treats as a safe toggle.
+- **Self-promote is blocked**: a trigger refuses any membership `role` change unless the caller is already an admin.
+- **Locked boards reject non-admin writes**: helper `is_board_unlocked(board_id)` is referenced by every sticker/reaction policy.
+
+---
+
+## How key pieces work
+
+### Anonymous-link join flow
+
+When a visitor hits `/b/:slug`:
+
+1. `useAuth` hook signs them in anonymously if no session exists. They get a stable Supabase `user.id` (a UUID).
+2. `Board` route fetches the board by slug. If not found → 404.
+3. Looks up an existing membership; if none, calls `joinBoardAsUser` (insert into `memberships` with role `user`). The "self-join as user" RLS policy permits this only for the calling user with role `user`.
+4. If `localStorage` has no display name, shows the `DisplayNameDialog`. On submit, `localStorage` is set and the membership row's `display_name` is updated.
+
+The board creator skips most of this: a Postgres trigger (`handle_new_board`) auto-inserts an admin membership when their board row is inserted. The client then patches `display_name` on that row.
+
+### Realtime channels
+
+The `useRealtime*` hooks subscribe to Postgres change events filtered by board:
+
+- `useRealtimeBoard(boardId)` — watches the single board row for the lock toggle.
+- `useRealtimeStickers(boardId)` — INSERT / UPDATE / DELETE on `stickers` filtered by `board_id`.
+- `useRealtimeReactions(boardId)` — INSERT / DELETE on `reactions` filtered by the denormalized `board_id` column (a trigger fills it in from `sticker_id`).
+- `usePresence(boardId, userId, displayName)` — Supabase Presence channel, broadcasts `{ user_id, display_name, joined_at }`.
+
+Two non-obvious bits:
+
+- **`REPLICA IDENTITY FULL`** is required on each table or DELETE events would only carry the primary key in the WAL — the realtime filter on `board_id` would never match and subscribers would never see deletes.
+- Each handler is **idempotent** so an INSERT race (event arrives before initial `SELECT` returns) doesn't double-add.
+
+### RLS in plain English
+
+| Table         | Read   | Insert                                                        | Update                                                 | Delete                   |
+| ------------- | ------ | ------------------------------------------------------------- | ------------------------------------------------------ | ------------------------ |
+| `boards`      | anyone | only authenticated, must be `created_by = auth.uid()`         | only board admins                                      | only board admins        |
+| `categories`  | anyone | only board admins                                             | only board admins                                      | only board admins        |
+| `stickers`    | anyone | author = `auth.uid()` AND (board unlocked OR caller is admin) | own + unlocked, or admin                               | own + unlocked, or admin |
+| `reactions`   | anyone | own + unlocked, or admin                                      | (no update policy by design)                           | own, or admin            |
+| `memberships` | anyone | self-join as `user`, OR admin                                 | self-rename, OR admin (role-change blocked by trigger) | only admins              |
+
+### Drag & drop
+
+`@dnd-kit` wraps the column grid in a `DndContext`. Each `CategoryColumn` is a `SortableContext` listing its sticker IDs; each `SortableSticker` is a `useSortable` item.
+
+On drop:
+
+1. Compute the new order for the source column (without the moved sticker) and the destination column (with the moved sticker inserted at the drop index).
+2. Optimistically update local state so the UI doesn't flicker.
+3. Persist via parallel `UPDATE`s — set new `position` for every affected row, plus `category_id` on the moved sticker if it crossed columns.
+4. The same updates come back via realtime, harmlessly overwriting our optimistic state with the same values.
+
+If the persist fails (e.g. RLS blocks because the user isn't the author), we surface a toast and trust the next realtime update to reconcile.
 
 ---
 
@@ -119,84 +298,192 @@ Open <http://localhost:5173>, name a board + yourself, hit **Create**. Open the 
 
 ```
 .
+├── README.md                    ← you are here
+├── PLAN.md                      ← roadmap + design tokens
+├── stickerboard.pen             ← Pencil designs (5 screens)
+├── LICENSE                      ← MIT
+├── vercel.json                  ← SPA rewrite for client routing
+├── .env.example                 ← env-var contract
+│
 ├── src/
-│   ├── App.tsx                     # Router + ToastProvider + ErrorBoundary
-│   ├── main.tsx                    # Entry point
-│   ├── index.css                   # Tailwind v4 @theme: design tokens
-│   ├── components/                 # Sticker/Column/Modals/Toast/...
-│   ├── hooks/                      # useAuth, useRealtime*, usePresence, ...
-│   ├── lib/                        # supabase client + per-table helpers
-│   └── routes/                     # Landing, Board, Admin
+│   ├── App.tsx                  ← router + ToastProvider + ErrorBoundary
+│   ├── main.tsx                 ← entry; wraps in BrowserRouter
+│   ├── index.css                ← Tailwind v4 @theme tokens
+│   ├── vite-env.d.ts            ← typed import.meta.env
+│   │
+│   ├── components/              ← presentational + small wrappers
+│   │   ├── AppShell.tsx
+│   │   ├── StickerCard.tsx
+│   │   ├── SortableSticker.tsx
+│   │   ├── CategoryColumn.tsx
+│   │   ├── StickerDialog.tsx
+│   │   ├── ReactionBar.tsx
+│   │   ├── PresenceStack.tsx
+│   │   ├── MobileCategoryTabs.tsx
+│   │   ├── DisplayNameDialog.tsx
+│   │   ├── Skeleton.tsx
+│   │   ├── Toast.tsx
+│   │   ├── ToastContext.ts
+│   │   ├── ErrorBoundary.tsx
+│   │   ├── AdminCategoriesPanel.tsx
+│   │   ├── AdminMembersPanel.tsx
+│   │   ├── AdminSettingsPanel.tsx
+│   │   └── AdminExportPanel.tsx
+│   │
+│   ├── hooks/                   ← reusable hooks
+│   │   ├── useAuth.ts
+│   │   ├── useRealtimeBoard.ts
+│   │   ├── useRealtimeStickers.ts
+│   │   ├── useRealtimeReactions.ts
+│   │   ├── usePresence.ts
+│   │   ├── useToast.ts
+│   │   └── useMediaQuery.ts
+│   │
+│   ├── lib/                     ← API + helpers, no React
+│   │   ├── supabase.ts          ← typed client
+│   │   ├── boards.ts            ← create/get/lock/rename
+│   │   ├── categories.ts        ← list/create/update/delete/reorder
+│   │   ├── stickers.ts          ← list/create/update/delete/move
+│   │   ├── reactions.ts         ← list/toggle
+│   │   ├── members.ts           ← list/setRole/remove
+│   │   ├── export.ts            ← CSV generation via papaparse
+│   │   ├── download.ts          ← Blob → file download
+│   │   ├── slug.ts              ← name → URL slug
+│   │   ├── time.ts              ← relative-time formatter
+│   │   └── storage.ts           ← localStorage display-name
+│   │
+│   └── routes/
+│       ├── Landing.tsx          ← /
+│       ├── Board.tsx            ← /b/:slug
+│       └── Admin.tsx            ← /b/:slug/admin
+│
 ├── supabase/
-│   ├── migrations/                 # ordered SQL — schema, RLS, triggers, realtime
-│   └── config.toml                 # `supabase init` output
-├── scripts/
-│   └── db-dump.sh                  # ad-hoc backup
-├── PLAN.md                         # roadmap + design tokens reference
-├── stickerboard.pen                # Pencil designs (5 screens + components)
-└── .env.example                    # env-var contract
+│   ├── config.toml              ← supabase init output
+│   └── migrations/              ← ordered SQL — DON'T EDIT, only add new
+│       ├── 0001_init.sql                  schema, indexes, enums
+│       ├── 0002_rls.sql                   RLS policies + helpers
+│       ├── 0003_creator_admin_trigger.sql
+│       ├── 0004_realtime.sql              add tables to publication
+│       ├── 0005_replica_identity.sql
+│       ├── 0006_reactions_board_id.sql
+│       ├── 0007_sticker_position_trigger.sql
+│       └── 0008_memberships_display_name.sql
+│
+└── scripts/
+    └── db-dump.sh               ← schema + data backup
 ```
 
 ---
 
-## How it works
+## Scripts
 
-### Anonymous-link join flow
-
-Visiting `/b/:slug` triggers an anonymous Supabase sign-in if no session exists, then ensures a `memberships` row exists for the visitor (role `user`). The board creator becomes `admin` automatically via a Postgres trigger (`handle_new_board`). Display name lives in `localStorage` and is mirrored onto `memberships.display_name` (RLS policy "rename self" + a trigger blocks self-promotion).
-
-### Realtime
-
-Each table is in the `supabase_realtime` publication and has `REPLICA IDENTITY FULL` (so DELETE events carry enough data for filter matching). The app subscribes per-board:
-
-- `boards:{id}` — UPDATEs only (lock toggle)
-- `stickers:{id}` — INSERT/UPDATE/DELETE filtered by `board_id`
-- `reactions:{id}` — INSERT/DELETE filtered by `board_id` (denormalized column populated by trigger)
-- `presence:{id}` — Supabase presence channel; `{ user_id, display_name, joined_at }`
-
-Local state is never optimistically diverged from the server; mutations call the API and the realtime stream updates the UI. Drag-and-drop uses an optimistic in-memory reorder + parallel `UPDATE position` calls; if persistence fails, realtime reconciles back to truth.
-
-### RLS model
-
-- **Read**: open to anyone (slug is the secret).
-- **Write**: only authenticated users; authors edit their own stickers/reactions; admins edit anything on their board.
-- **Lock**: when `boards.is_locked = true`, only admins can mutate; helper `is_board_unlocked(board_id)` is referenced by sticker and reaction policies.
-
-Everything is in `supabase/migrations/` — read the SQL for the source of truth.
+| Command                | What it does                                                        |
+| ---------------------- | ------------------------------------------------------------------- |
+| `npm run dev`          | Vite dev server with HMR, on port 5173                              |
+| `npm run build`        | TS check + production build to `dist/`                              |
+| `npm run preview`      | Serve the production build locally (sanity check)                   |
+| `npm run lint`         | ESLint over the whole `src/` tree                                   |
+| `npm run format`       | Prettier write                                                      |
+| `npm run format:check` | Prettier check (CI-friendly)                                        |
+| `./scripts/db-dump.sh` | Snapshot schema + data of the linked Supabase project to `backups/` |
 
 ---
 
-## Deploy to Vercel
+## Deploying to Vercel
 
-1. Push to GitHub (already done if you cloned this repo).
-2. <https://vercel.com/new> → **Import** the repo.
-3. Framework preset: **Vite**. Build command and output dir auto-detected.
-4. **Environment Variables** — add:
+The repo is set up to deploy on every push to `main`:
+
+1. Go to <https://vercel.com/new>.
+2. Click **Import** next to the GitHub repo.
+3. **Framework preset**: Vite (auto-detected).
+4. **Root directory**: leave at `./`.
+5. **Build command** and **output directory**: leave defaults (`npm run build` → `dist`).
+6. **Environment Variables** — add both, ticked for Production / Preview / Development:
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_PUBLISHABLE_KEY`
-5. **Deploy**.
+7. Click **Deploy**. The first build takes ~30 seconds.
 
-The committed `vercel.json` rewrites all paths to `index.html` so client-side routing (`/b/:slug`, `/b/:slug/admin`) works on direct navigation.
+Vercel hands you a URL like `https://stickerboard-<hash>.vercel.app`. Visit it; create a board; share the URL with someone on a different network. They should be able to join, drop stickers, and you should see them in real time. That's the M10 exit criterion.
+
+The committed `vercel.json` rewrites every path to `index.html`, so deep links like `https://your-app.vercel.app/b/q2-retro` resolve correctly when typed directly into the address bar (otherwise Vercel's static file server would 404).
+
+### Custom domain (optional)
+
+Vercel → project → **Settings → Domains** → add domain, follow the DNS instructions. Free for any domain you own.
+
+### Sentry / error tracking (optional)
+
+Add `@sentry/react`, init in `main.tsx`, set `VITE_SENTRY_DSN`. Not wired up by default to keep the bundle small.
 
 ---
 
-## Open-source hygiene
+## Open-source hygiene (don't leak secrets)
 
-This project is intended to be open source from day one. Some rules baked in:
+This project was built to be open from day one. Some rules baked into the repo:
 
-- `.env.local` (and any `.env.*.local`, `*.pem`, `*.key`, `secrets/`) are gitignored.
-- A `gitleaks` pre-commit hook scans every commit (your local clone may not have it; configure if you want the same safety).
-- Server-only secrets (`SUPABASE_SECRET_KEY`, `DATABASE_URL`) must **never** appear in `VITE_*`-prefixed vars (Vite would inline them into the client bundle).
-- The publishable key is designed to be public, but treat all keys as one-way doors — once committed, history is permanent.
+- `.env.local` and any `.env.*.local`, `*.pem`, `*.key`, `*.p12`, `secrets/`, `*.local.json` are gitignored.
+- A `gitleaks` pre-commit hook scans every staged change. (Set up via your local git hooks; not enforced by the repo itself.)
+- The publishable Supabase key is **designed** to be public — it ships in the JS bundle and only allows the operations RLS permits anyway. But still, treat all keys as one-way doors: once committed, history is permanent.
+- Server-only secrets (`SUPABASE_SECRET_KEY`, `DATABASE_URL`) **must never** appear with a `VITE_` prefix. Vite would inline them into the public bundle.
+- If you're forking and committing somewhere else, the `LICENSE` requires you keep the copyright notice.
 
 ---
 
-## Roadmap & design
+## FAQ
 
-- [`PLAN.md`](./PLAN.md) — milestone-by-milestone roadmap (M0–M10) with locked design tokens.
-- [`stickerboard.pen`](./stickerboard.pen) — Pencil source for all five screens. Source of truth for UI; the React code matches these mocks.
+**Q: Do users need accounts to use a board?**
+No. Anonymous Supabase sessions give every visitor a stable user ID without an email. Authorship and RLS work normally.
 
-Stretch ideas (post-v1) live at the bottom of `PLAN.md`: comments, anonymous mode, templates, attachments, PDF export, Slack/Teams hooks.
+**Q: Is the publishable key really safe to put in the client?**
+Yes. It has no admin powers; every action it can take is gated by RLS. Compare it to a database "API key for guests" — the only thing it lets you do is what RLS allows.
+
+**Q: Can I use a different name / domain / branding?**
+Sure. The MIT license permits it. `index.html` `<title>` and `src/components/AppShell.tsx` are the obvious places to start; the design tokens in `src/index.css` are the rest.
+
+**Q: How do I reset my own display name?**
+Click the **Change** action in the rename dialog (or clear `localStorage` for the site).
+
+**Q: How do I delete a board?**
+Currently only direct DB access — `delete from boards where id = '...'` (cascades to categories, stickers, reactions, memberships). Adding a UI affordance is on the post-v1 list.
+
+**Q: How do I support languages other than English?**
+Out of the box, the UI is English. The Inter + Geist Mono fonts loaded from Google Fonts cover Greek, Cyrillic, and most Latin extensions automatically. Sticker content already round-trips Unicode (Greek, CJK, Arabic, emoji) through the database and the CSV export. UI text localization (i18n) is post-v1 work.
+
+**Q: How is "open to anyone with the link" actually secured?**
+The slug is a generated random suffix. RLS allows reads for anyone but only authors can write to their own stickers and only admins can do anything else. If a slug leaks, the worst case is people add stickers — they can't escalate to admin, can't delete others' content, can't see anything outside that one board.
+
+---
+
+## Troubleshooting
+
+**Anonymous sign-in fails with `Anonymous sign-ins are disabled`**
+Toggle it on at _Authentication → Providers → Anonymous Sign-Ins_ in the Supabase dashboard.
+
+**Realtime never delivers DELETE events**
+The table needs `REPLICA IDENTITY FULL`. Run migration `0005_replica_identity.sql` (already applied if you `supabase db push`'d the whole folder).
+
+**Migrations fail with permission errors**
+You're probably not linked to the project. Run `supabase link --project-ref YOUR-PROJECT-REF` again.
+
+**Vercel build fails: "Cannot find module …"**
+Make sure `npm install` completed locally first, and that `package-lock.json` is committed. Vercel reads from the lockfile.
+
+**`/b/something` returns a Vercel 404 on the deployed site**
+The SPA rewrite in `vercel.json` should fix this. If it doesn't, check that `vercel.json` is at the repo root and was included in the deployed commit.
+
+**Locked board still lets a visitor edit on screen**
+RLS will block the actual write, but the UI gate may be stale. Refresh; the `is_locked` value comes through realtime so the next event from the server will sync it.
+
+**Display name on the membership row doesn't match `localStorage`**
+The membership update happens after the dialog submits and may fail silently if there's a transient network issue. The next time the user submits the dialog (or a future "rename" UI is added), it'll catch up.
+
+---
+
+## Roadmap
+
+[`PLAN.md`](./PLAN.md) has the milestone-by-milestone plan (M0–M10) plus a stretch-ideas list for post-v1: comments on stickers, anonymous mode (hide author names), templates (retros / brainstorms / kanban), session timer, image attachments, PDF export, Slack/Teams integrations.
+
+If you want to contribute one, open an issue first — happy to align on shape before code lands.
 
 ---
 
@@ -204,13 +491,13 @@ Stretch ideas (post-v1) live at the bottom of `PLAN.md`: comments, anonymous mod
 
 PRs welcome. Quick rules:
 
-1. Match the existing code style — `npm run lint && npm run format:check` should be clean.
-2. Database changes go in a new ordered migration under `supabase/migrations/` and are pushed via `supabase db push`. Don't edit existing migration files.
-3. Don't commit secrets. The gitleaks hook will yell, but please don't make it.
-4. UI changes should match `stickerboard.pen` design tokens (colors, radii, shadow). Update the .pen file if the design needs to change.
+1. `npm run lint && npm run format:check` should be clean.
+2. Database changes go in a **new** ordered migration file under `supabase/migrations/` and ship via `supabase db push`. Never edit existing migration files — they may have been applied to other forks/installs already.
+3. Don't commit secrets. The gitleaks hook will catch most things, but please don't make it.
+4. UI changes should match the tokens in `src/index.css` (which mirror `stickerboard.pen`). If a UI change needs a new color or radius, update the .pen file too so the design and code stay in sync.
 
 ---
 
 ## License
 
-MIT — see [`LICENSE`](./LICENSE).
+MIT — see [`LICENSE`](./LICENSE). Free for personal, commercial, or educational use; just keep the copyright notice.
