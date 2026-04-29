@@ -8,7 +8,7 @@ type Props = {
   sticker: Sticker
   reactions: Reaction[]
   fallbackColor: string
-  isOwn: boolean
+  canModerate: boolean
   canDrag: boolean
   currentUserId: string | null
   onEdit: () => void

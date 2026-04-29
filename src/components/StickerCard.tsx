@@ -34,7 +34,7 @@ type Props = {
   sticker: Sticker
   reactions: Reaction[]
   fallbackColor: string
-  isOwn: boolean
+  canModerate: boolean
   currentUserId: string | null
   onEdit?: () => void
   onDelete?: () => void
@@ -45,7 +45,7 @@ export function StickerCard({
   sticker,
   reactions,
   fallbackColor,
-  isOwn,
+  canModerate,
   currentUserId,
   onEdit,
   onDelete,
@@ -63,7 +63,7 @@ export function StickerCard({
         <p className="text-text-primary flex-1 text-base leading-snug font-semibold">
           {sticker.title}
         </p>
-        {isOwn && (
+        {canModerate && (
           <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
             <button
               type="button"

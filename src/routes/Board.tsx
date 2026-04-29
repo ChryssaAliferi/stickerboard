@@ -17,6 +17,7 @@ import {
   getBoardBySlug,
   getMembership,
   joinBoardAsUser,
+  updateOwnDisplayName,
   type Board as BoardRow,
   type Membership,
 } from '../lib/boards'
@@ -87,7 +88,11 @@ export function Board() {
         }
         let membership = await getMembership(board.id, auth.session.user.id)
         if (!membership) {
-          await joinBoardAsUser(board.id, auth.session.user.id)
+          await joinBoardAsUser(
+            board.id,
+            auth.session.user.id,
+            getStoredDisplayName(),
+          )
           membership = await getMembership(board.id, auth.session.user.id)
         }
         if (cancelled) return
@@ -157,6 +162,11 @@ export function Board() {
   function handleNameSubmit(name: string) {
     setStoredDisplayName(name)
     setDisplayName(name)
+    if (load.status === 'ready' && userId) {
+      updateOwnDisplayName(load.board.id, userId, name).catch((err) => {
+        console.error('failed to persist display name on membership', err)
+      })
+    }
   }
 
   async function handleCreate(input: {

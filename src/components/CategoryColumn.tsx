@@ -77,14 +77,15 @@ export function CategoryColumn({
           ) : (
             stickers.map((sticker) => {
               const isOwn = sticker.author_id === currentUserId
+              const canModerate = isOwn || isAdmin
               return (
                 <SortableSticker
                   key={sticker.id}
                   sticker={sticker}
                   reactions={reactionsByStickerId.get(sticker.id) ?? []}
                   fallbackColor={category.color}
-                  isOwn={isOwn}
-                  canDrag={isOwn || isAdmin}
+                  canModerate={canModerate}
+                  canDrag={canModerate}
                   currentUserId={currentUserId}
                   onEdit={() => onEdit(sticker)}
                   onDelete={() => onDelete(sticker)}

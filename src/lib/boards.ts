@@ -14,6 +14,8 @@ export type Membership = {
   board_id: string
   user_id: string
   role: 'admin' | 'user'
+  display_name: string | null
+  created_at: string
 }
 
 const DEFAULT_CATEGORIES: { name: string; color: string }[] = [
@@ -54,19 +56,37 @@ export async function getMembership(
   return data as Membership | null
 }
 
-export async function joinBoardAsUser(
+export async function updateOwnDisplayName(
   boardId: string,
   userId: string,
+  displayName: string,
 ): Promise<void> {
   const { error } = await client()
     .from('memberships')
-    .insert({ board_id: boardId, user_id: userId, role: 'user' })
+    .update({ display_name: displayName })
+    .eq('board_id', boardId)
+    .eq('user_id', userId)
+  if (error) throw error
+}
+
+export async function joinBoardAsUser(
+  boardId: string,
+  userId: string,
+  displayName: string | null,
+): Promise<void> {
+  const { error } = await client().from('memberships').insert({
+    board_id: boardId,
+    user_id: userId,
+    role: 'user',
+    display_name: displayName,
+  })
   if (error && error.code !== '23505') throw error
 }
 
 export async function createBoard(
   name: string,
   userId: string,
+  displayName: string,
 ): Promise<Board> {
   const slug = slugify(name)
   const sb = client()
@@ -80,6 +100,12 @@ export async function createBoard(
 
   // Admin membership for the creator is created automatically by the
   // boards_set_admin_membership trigger (see 0003_creator_admin_trigger.sql).
+  // Stamp it with the creator's display name.
+  await sb
+    .from('memberships')
+    .update({ display_name: displayName })
+    .eq('board_id', board.id)
+    .eq('user_id', userId)
 
   const { error: catErr } = await sb.from('categories').insert(
     DEFAULT_CATEGORIES.map((c, i) => ({

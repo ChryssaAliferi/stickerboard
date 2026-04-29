@@ -19,8 +19,13 @@ export function Landing() {
     setSubmitting(true)
     setError(null)
     try {
-      const board = await createBoard(boardName.trim(), auth.session.user.id)
-      setStoredDisplayName(displayName.trim())
+      const trimmedName = displayName.trim()
+      const board = await createBoard(
+        boardName.trim(),
+        auth.session.user.id,
+        trimmedName,
+      )
+      setStoredDisplayName(trimmedName)
       navigate(`/b/${board.slug}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create board')

@@ -7,6 +7,8 @@ import {
   type Board as BoardRow,
   type Membership,
 } from '../lib/boards'
+import { AdminCategoriesPanel } from '../components/AdminCategoriesPanel'
+import { AdminMembersPanel } from '../components/AdminMembersPanel'
 
 type LoadState =
   | { status: 'loading' }
@@ -15,10 +17,13 @@ type LoadState =
   | { status: 'error'; message: string }
   | { status: 'ready'; board: BoardRow; membership: Membership }
 
+type Tab = 'categories' | 'members'
+
 export function Admin() {
   const { slug } = useParams<{ slug: string }>()
   const auth = useAuth()
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
+  const [tab, setTab] = useState<Tab>('categories')
 
   useEffect(() => {
     if (auth.status !== 'ready' || !auth.session || !slug) return
@@ -29,15 +34,11 @@ export function Admin() {
       try {
         const board = await getBoardBySlug(slug!)
         if (cancelled) return
-        if (!board) {
-          setLoad({ status: 'not-found' })
-          return
-        }
+        if (!board) return setLoad({ status: 'not-found' })
         const membership = await getMembership(board.id, auth.session.user.id)
         if (cancelled) return
         if (!membership || membership.role !== 'admin') {
-          setLoad({ status: 'forbidden' })
-          return
+          return setLoad({ status: 'forbidden' })
         }
         setLoad({ status: 'ready', board, membership })
       } catch (err) {
@@ -72,25 +73,91 @@ export function Admin() {
       </Centered>
     )
   }
-  if (load.status === 'not-found') {
-    return <Centered>Board not found.</Centered>
-  }
+  if (load.status === 'not-found') return <Centered>Board not found.</Centered>
   if (load.status === 'error') return <Centered>{load.message}</Centered>
 
-  const { board } = load
+  const { board, membership } = load
+  const userId = auth.session?.user.id ?? ''
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-12">
-      <Link to={`/b/${board.slug}`} className="text-text-secondary text-sm">
-        ← Back to board
-      </Link>
-      <h1 className="text-text-primary mt-2 mb-1 text-2xl font-bold">
-        {board.name} · Admin
-      </h1>
-      <p className="text-text-secondary">
-        Category management, board lock, and CSV export arrive in M6 + M7.
-      </p>
+    <div className="mx-auto flex w-full max-w-[1200px] gap-8 px-6 py-8">
+      <aside className="hidden w-56 shrink-0 flex-col gap-1 md:flex">
+        <p className="text-text-muted mb-2 text-xs font-semibold tracking-widest uppercase">
+          Manage
+        </p>
+        <NavBtn
+          active={tab === 'categories'}
+          onClick={() => setTab('categories')}
+        >
+          Categories
+        </NavBtn>
+        <NavBtn active={tab === 'members'} onClick={() => setTab('members')}>
+          Members
+        </NavBtn>
+        <NavBtn disabled>Board settings · soon</NavBtn>
+        <NavBtn disabled>Export · M7</NavBtn>
+        <div className="mt-6">
+          <Link
+            to={`/b/${board.slug}`}
+            className="text-text-secondary hover:bg-surface-muted hover:text-text-primary block rounded-md px-3 py-2 text-sm"
+          >
+            ← Back to board
+          </Link>
+        </div>
+      </aside>
+
+      <section className="min-w-0 flex-1">
+        <div className="mb-4 flex items-center gap-2 md:hidden">
+          <select
+            value={tab}
+            onChange={(e) => setTab(e.target.value as Tab)}
+            className="border-border-soft bg-surface-card rounded-md border px-3 py-2 text-sm"
+          >
+            <option value="categories">Categories</option>
+            <option value="members">Members</option>
+          </select>
+          <Link to={`/b/${board.slug}`} className="text-text-secondary text-sm">
+            ← Board
+          </Link>
+        </div>
+        {tab === 'categories' && <AdminCategoriesPanel boardId={board.id} />}
+        {tab === 'members' && (
+          <AdminMembersPanel
+            boardId={board.id}
+            currentUserId={userId || membership.user_id}
+          />
+        )}
+      </section>
     </div>
+  )
+}
+
+function NavBtn({
+  active,
+  disabled,
+  children,
+  onClick,
+}: {
+  active?: boolean
+  disabled?: boolean
+  children: React.ReactNode
+  onClick?: () => void
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={`rounded-md px-3 py-2 text-left text-sm font-medium transition-colors ${
+        active
+          ? 'bg-surface-inverse text-surface-page'
+          : disabled
+            ? 'text-text-muted cursor-not-allowed'
+            : 'text-text-secondary hover:bg-surface-muted hover:text-text-primary'
+      }`}
+    >
+      {children}
+    </button>
   )
 }
 
