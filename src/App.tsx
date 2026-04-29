@@ -13,7 +13,7 @@ const stickerColors = [
 export default function App() {
   const initialStatus = supabase
     ? 'checking…'
-    : 'not configured (set VITE_SUPABASE_* in .env.local)'
+    : 'not configured (set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.local)'
   const [supabaseStatus, setSupabaseStatus] = useState<string>(initialStatus)
 
   useEffect(() => {
