@@ -34,6 +34,20 @@ create index if not exists reactions_user_created_at_idx
     on public.reactions (user_id, created_at);
 
 -- ---------------------------------------------------------------
+-- Make the columns the limiter keys on immutable for end-users.
+-- Without this, admins can UPDATE boards.created_at to backdate a
+-- row out of the count window, or rewrite created_by / author_id /
+-- user_id so the row is no longer attributed to the spammer. RLS
+-- UPDATE policies allow these writes today; column-level REVOKE is
+-- the right gate. Trigger functions run as SECURITY DEFINER and
+-- still mutate these columns server-side (e.g. INSERT default
+-- now()), unaffected by these grants.
+-- ---------------------------------------------------------------
+revoke update (created_at, created_by) on public.boards      from authenticated;
+revoke update (created_at, author_id)  on public.stickers    from authenticated;
+revoke update (created_at, user_id)    on public.reactions   from authenticated;
+
+-- ---------------------------------------------------------------
 -- Boards: ≤ 10 per hour and ≤ 50 per day per authenticated actor.
 -- ---------------------------------------------------------------
 drop trigger if exists boards_rate_limit on public.boards;
@@ -113,6 +127,11 @@ begin
             raise exception 'rate limit: max 60 stickers per minute';
         end if;
     end if;
+    -- Per-board lock so two concurrent inserts on the same board
+    -- can't both observe count = 999 and both slip past the cap.
+    perform pg_advisory_xact_lock(
+        hashtext('stickers_per_board_cap:' || new.board_id::text)::bigint
+    );
     select count(*) into board_total
         from public.stickers
         where board_id = new.board_id;
