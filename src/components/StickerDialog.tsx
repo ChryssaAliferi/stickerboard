@@ -9,6 +9,8 @@ type Mode =
 type Props = {
   mode: Mode
   categories: Category[]
+  /** When true and mode is 'edit', shows the admin-moderation banner. */
+  asAdmin?: boolean
   onCancel: () => void
   onSubmit: (input: {
     title: string
@@ -17,7 +19,30 @@ type Props = {
   }) => Promise<void>
 }
 
-export function StickerDialog({ mode, categories, onCancel, onSubmit }: Props) {
+function ShieldIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4 shrink-0"
+      aria-hidden="true"
+    >
+      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+    </svg>
+  )
+}
+
+export function StickerDialog({
+  mode,
+  categories,
+  asAdmin,
+  onCancel,
+  onSubmit,
+}: Props) {
   const initial = mode.kind === 'edit' ? mode.sticker : null
 
   const [title, setTitle] = useState(initial?.title ?? '')
@@ -72,6 +97,13 @@ export function StickerDialog({ mode, categories, onCancel, onSubmit }: Props) {
             ✕
           </button>
         </div>
+
+        {asAdmin && mode.kind === 'edit' && (
+          <div className="mb-4 flex items-center gap-2 rounded-md border border-[#F0D9A0] bg-[#FFF7E6] px-3 py-2 text-sm text-[#7A5500]">
+            <ShieldIcon />
+            <span>Editing as admin — author will not change</span>
+          </div>
+        )}
 
         <label className="mb-4 block">
           <span className="text-text-secondary mb-1 block text-sm font-medium">
