@@ -12,6 +12,7 @@ export type Sticker = {
   position: number
   created_at: string
   updated_at: string
+  edited_by_admin: boolean
 }
 
 export type CreateStickerInput = {
@@ -75,6 +76,7 @@ export async function updateSticker(
   if (patch.description !== undefined) row.description = patch.description
   if (patch.categoryId !== undefined) row.category_id = patch.categoryId
   if (patch.color !== undefined) row.color = patch.color
+  // edited_by_admin is set server-side by a trigger (see migration 0010).
   const { data, error } = await client()
     .from('stickers')
     .update(row)

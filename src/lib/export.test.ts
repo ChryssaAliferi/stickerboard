@@ -37,6 +37,7 @@ const stickers: Sticker[] = [
     position: 0,
     created_at: '2026-04-29T10:00:00Z',
     updated_at: '2026-04-29T10:00:00Z',
+    edited_by_admin: false,
   },
   {
     id: 's-2',
@@ -50,6 +51,7 @@ const stickers: Sticker[] = [
     position: 0,
     created_at: '2026-04-29T11:00:00Z',
     updated_at: '2026-04-29T11:00:00Z',
+    edited_by_admin: false,
   },
 ]
 

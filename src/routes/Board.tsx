@@ -497,6 +497,7 @@ export function Board() {
         <StickerDialog
           mode={{ kind: 'edit', sticker: dialog.sticker }}
           categories={categories}
+          asAdmin={isAdmin && dialog.sticker.author_id !== userId}
           onCancel={() => setDialog({ kind: 'closed' })}
           onSubmit={handleEdit}
         />

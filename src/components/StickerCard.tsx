@@ -30,6 +30,45 @@ function avatarColor(seed: string): string {
   return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length]
 }
 
+function PencilIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4"
+      aria-hidden="true"
+    >
+      <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+      <path d="m15 5 4 4" />
+    </svg>
+  )
+}
+
+function TrashIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4"
+      aria-hidden="true"
+    >
+      <path d="M3 6h18" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+      <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      <line x1="10" x2="10" y1="11" y2="17" />
+      <line x1="14" x2="14" y1="11" y2="17" />
+    </svg>
+  )
+}
+
 type Props = {
   sticker: Sticker
   reactions: Reaction[]
@@ -66,22 +105,22 @@ export function StickerCard({
           {sticker.title}
         </p>
         {canModerate && (
-          <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="flex shrink-0 gap-1.5">
             <button
               type="button"
               aria-label="Edit sticker"
               onClick={onEdit}
-              className="text-text-primary rounded-md bg-white/60 px-2 py-1 text-xs hover:bg-white/90"
+              className="text-text-secondary/70 hover:text-text-primary p-1"
             >
-              Edit
+              <PencilIcon />
             </button>
             <button
               type="button"
               aria-label="Delete sticker"
               onClick={onDelete}
-              className="text-text-primary hover:bg-danger rounded-md bg-white/60 px-2 py-1 text-xs hover:text-white"
+              className="text-text-secondary/70 hover:text-danger p-1"
             >
-              Delete
+              <TrashIcon />
             </button>
           </div>
         )}
@@ -108,6 +147,10 @@ export function StickerCard({
           {relativeTime(sticker.created_at)}
         </span>
       </div>
+
+      {sticker.edited_by_admin && (
+        <p className="text-text-muted text-[11px] italic">edited by admin</p>
+      )}
 
       <ReactionBar
         reactions={reactions}

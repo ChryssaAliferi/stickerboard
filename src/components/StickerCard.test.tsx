@@ -19,6 +19,7 @@ function makeSticker(overrides: Partial<Sticker> = {}): Sticker {
     position: 0,
     created_at: NOW_ISO,
     updated_at: NOW_ISO,
+    edited_by_admin: false,
     ...overrides,
   }
 }
@@ -130,6 +131,28 @@ describe('StickerCard', () => {
       />,
     )
     expect(container.firstChild).toHaveStyle({ backgroundColor: '#EFE89B' })
+  })
+
+  it('shows the "edited by admin" footer when the flag is set', () => {
+    render(
+      <StickerCard
+        {...baseProps}
+        sticker={makeSticker({ edited_by_admin: true })}
+        canModerate={false}
+      />,
+    )
+    expect(screen.getByText('edited by admin')).toBeInTheDocument()
+  })
+
+  it('omits the "edited by admin" footer when the flag is false', () => {
+    render(
+      <StickerCard
+        {...baseProps}
+        sticker={makeSticker({ edited_by_admin: false })}
+        canModerate={false}
+      />,
+    )
+    expect(screen.queryByText('edited by admin')).not.toBeInTheDocument()
   })
 
   it('renders the reaction bar with the four type buttons', () => {
