@@ -96,21 +96,48 @@ export function StickerCard({
 }: Props) {
   const color = sticker.color ?? fallbackColor
   const rotation = rotationFor(sticker.id)
-  const blurClass = isBlurred ? 'blur-sm select-none' : ''
+
+  if (isBlurred) {
+    return (
+      <div
+        className="shadow-sticker relative flex flex-col gap-3 rounded-md p-4 transition-transform"
+        style={{ backgroundColor: color, transform: `rotate(${rotation}deg)` }}
+      >
+        <span className="sr-only">
+          Hidden sticker — content is hidden until the host reveals it.
+        </span>
+        <div
+          aria-hidden="true"
+          className="bg-text-primary/15 h-5 w-3/4 rounded-md"
+        />
+        <div aria-hidden="true" className="flex flex-col gap-1.5">
+          <div className="bg-text-secondary/15 h-3 w-full rounded" />
+          <div className="bg-text-secondary/15 h-3 w-2/3 rounded" />
+        </div>
+        <div aria-hidden="true" className="flex items-center gap-2">
+          <div className="bg-text-muted/30 h-5 w-5 rounded-full" />
+          <div className="bg-text-muted/20 h-3 w-20 rounded" />
+        </div>
+        <div aria-hidden="true" className="flex gap-1.5">
+          <div className="rounded-pill h-7 w-12 bg-white/30" />
+          <div className="rounded-pill h-7 w-12 bg-white/30" />
+          <div className="rounded-pill h-7 w-12 bg-white/30" />
+          <div className="rounded-pill h-7 w-12 bg-white/30" />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div
       className="group shadow-sticker relative flex flex-col gap-3 rounded-md p-4 transition-transform"
       style={{ backgroundColor: color, transform: `rotate(${rotation}deg)` }}
-      aria-label={isBlurred ? 'Hidden sticker' : undefined}
     >
       <div className="flex items-start justify-between gap-2">
-        <p
-          className={`text-text-primary flex-1 text-base leading-snug font-semibold ${blurClass}`}
-        >
+        <p className="text-text-primary flex-1 text-base leading-snug font-semibold">
           {sticker.title}
         </p>
-        {canModerate && !isBlurred && (
+        {canModerate && (
           <div className="flex shrink-0 gap-1.5">
             <button
               type="button"
@@ -133,14 +160,12 @@ export function StickerCard({
       </div>
 
       {sticker.description && (
-        <p
-          className={`text-text-secondary text-sm leading-relaxed ${blurClass}`}
-        >
+        <p className="text-text-secondary text-sm leading-relaxed">
           {sticker.description}
         </p>
       )}
 
-      <div className={`flex items-center gap-2 text-xs ${blurClass}`}>
+      <div className="flex items-center gap-2 text-xs">
         <span
           className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold text-white"
           style={{ backgroundColor: avatarColor(sticker.author_name) }}
@@ -156,18 +181,16 @@ export function StickerCard({
         </span>
       </div>
 
-      {sticker.edited_by_admin && !isBlurred && (
+      {sticker.edited_by_admin && (
         <p className="text-text-muted text-[11px] italic">edited by admin</p>
       )}
 
-      <div className={blurClass}>
-        <ReactionBar
-          reactions={reactions}
-          currentUserId={currentUserId}
-          canReact={canReact && !isBlurred}
-          onToggle={onToggleReaction}
-        />
-      </div>
+      <ReactionBar
+        reactions={reactions}
+        currentUserId={currentUserId}
+        canReact={canReact}
+        onToggle={onToggleReaction}
+      />
     </div>
   )
 }
