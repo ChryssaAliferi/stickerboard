@@ -142,7 +142,7 @@ export function Board() {
         if (cancelled) return
         setLoad({
           status: 'error',
-          message: err instanceof Error ? err.message : 'Failed to load board',
+          message: errorMessage(err, 'Failed to load board'),
         })
       }
     }
@@ -360,10 +360,7 @@ export function Board() {
       })
     } catch (err) {
       console.error('move failed', err)
-      showToast(
-        err instanceof Error ? err.message : 'Move failed — reverting',
-        'error',
-      )
+      showToast(errorMessage(err, 'Move failed — reverting'), 'error')
       // Realtime will reconcile from authoritative server state.
     }
   }

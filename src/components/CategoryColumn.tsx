@@ -89,7 +89,7 @@ export function CategoryColumn({
             stickers.map((sticker) => {
               const isOwn = sticker.author_id === currentUserId
               const canModerate = isAdmin || (isOwn && !isLocked)
-              const isBlurred = isBlind && !isOwn && !isAdmin
+              const isHidden = isBlind && !isOwn && !isAdmin
               return (
                 <SortableSticker
                   key={sticker.id}
@@ -97,10 +97,10 @@ export function CategoryColumn({
                   reactions={reactionsByStickerId.get(sticker.id) ?? []}
                   fallbackColor={category.color}
                   canModerate={canModerate}
-                  canDrag={canModerate && !isBlurred}
+                  canDrag={canModerate && !isHidden}
                   canReact={isAdmin || !isLocked}
                   currentUserId={currentUserId}
-                  isBlurred={isBlurred}
+                  isHidden={isHidden}
                   onEdit={() => onEdit(sticker)}
                   onDelete={() => onDelete(sticker)}
                   onToggleReaction={(type) =>

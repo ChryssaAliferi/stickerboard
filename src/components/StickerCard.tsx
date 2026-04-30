@@ -76,7 +76,7 @@ type Props = {
   canModerate: boolean
   canReact: boolean
   currentUserId: string | null
-  isBlurred?: boolean
+  isHidden?: boolean
   onEdit?: () => void
   onDelete?: () => void
   onToggleReaction: (type: ReactionType) => void
@@ -89,7 +89,7 @@ export function StickerCard({
   canModerate,
   canReact,
   currentUserId,
-  isBlurred,
+  isHidden,
   onEdit,
   onDelete,
   onToggleReaction,
@@ -97,7 +97,7 @@ export function StickerCard({
   const color = sticker.color ?? fallbackColor
   const rotation = rotationFor(sticker.id)
 
-  if (isBlurred) {
+  if (isHidden) {
     return (
       <div
         className="shadow-sticker relative flex flex-col gap-3 rounded-md p-4 transition-transform"

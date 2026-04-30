@@ -155,13 +155,13 @@ describe('StickerCard', () => {
     expect(screen.queryByText('edited by admin')).not.toBeInTheDocument()
   })
 
-  it('does not leak title, description, or author into the DOM when blurred', () => {
+  it('does not leak title, description, or author into the DOM when hidden', () => {
     render(
       <StickerCard
         {...baseProps}
         sticker={makeSticker({ edited_by_admin: true })}
         canModerate
-        isBlurred
+        isHidden
         onEdit={vi.fn()}
         onDelete={vi.fn()}
       />,
@@ -174,13 +174,13 @@ describe('StickerCard', () => {
     expect(screen.queryByText('edited by admin')).not.toBeInTheDocument()
   })
 
-  it('does not render moderation buttons or reaction buttons when blurred', () => {
+  it('does not render moderation buttons or reaction buttons when hidden', () => {
     render(
       <StickerCard
         {...baseProps}
         sticker={makeSticker()}
         canModerate
-        isBlurred
+        isHidden
         onEdit={vi.fn()}
         onDelete={vi.fn()}
       />,
@@ -194,13 +194,13 @@ describe('StickerCard', () => {
     expect(screen.queryByRole('button', { name: /like/i })).not.toBeInTheDocument()
   })
 
-  it('exposes a screen-reader-only "hidden sticker" announcement when blurred', () => {
+  it('exposes a screen-reader-only "hidden sticker" announcement when hidden', () => {
     render(
       <StickerCard
         {...baseProps}
         sticker={makeSticker()}
         canModerate={false}
-        isBlurred
+        isHidden
       />,
     )
     expect(
