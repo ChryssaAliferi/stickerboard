@@ -7,6 +7,18 @@
 -- errorMessage helper already surfaces .message from PostgrestError, so
 -- users see e.g. "rate limit: max 60 stickers per minute" in a toast.
 --
+-- Hardening applied to defeat trivial bypasses:
+--   * `new.created_at := now()` — ignore any client-supplied timestamp
+--     so a spoofed old created_at can't dodge the recent-window count.
+--   * Identity comes from `auth.uid()`, not the row's created_by /
+--     author_id / user_id columns — decoupled from any future RLS
+--     regression that might allow inserting rows under another actor.
+--   * `pg_advisory_xact_lock` keyed per-actor serializes concurrent
+--     inserts from the same user so two requests can't both observe
+--     "count = N - 1" and slip past the threshold.
+--   * Idempotent (drop trigger + create or replace function) so this
+--     migration can be re-applied safely.
+--
 -- Layer 2 (Cloudflare Turnstile on the create-board form) is tracked in
 -- PLAN.md as a separate milestone — it's the right defense against an
 -- attacker that rotates anonymous sessions to bypass per-user limits.
@@ -22,8 +34,10 @@ create index if not exists reactions_user_created_at_idx
     on public.reactions (user_id, created_at);
 
 -- ---------------------------------------------------------------
--- Boards: ≤ 10 per hour and ≤ 50 per day per created_by.
+-- Boards: ≤ 10 per hour and ≤ 50 per day per authenticated actor.
 -- ---------------------------------------------------------------
+drop trigger if exists boards_rate_limit on public.boards;
+
 create or replace function public.enforce_board_rate_limit()
 returns trigger
 language plpgsql
@@ -31,22 +45,32 @@ security definer
 set search_path = public
 as $$
 declare
+    actor uuid := auth.uid();
     last_hour int;
     last_day int;
 begin
-    if new.created_by is null then
+    -- Skip enforcement for service-role / trusted server inserts.
+    if actor is null then
         return new;
     end if;
+    -- Server-stamp created_at so a spoofed value can't fall outside
+    -- the count window and effectively bypass the limit.
+    new.created_at := now();
+    -- Serialize concurrent inserts from this actor so two requests
+    -- can't both see "count = N - 1" and slip past the threshold.
+    perform pg_advisory_xact_lock(
+        hashtext('boards_rate_limit:' || actor::text)::bigint
+    );
     select count(*) into last_hour
         from public.boards
-        where created_by = new.created_by
+        where created_by = actor
           and created_at > now() - interval '1 hour';
     if last_hour >= 10 then
         raise exception 'rate limit: max 10 boards per hour';
     end if;
     select count(*) into last_day
         from public.boards
-        where created_by = new.created_by
+        where created_by = actor
           and created_at > now() - interval '1 day';
     if last_day >= 50 then
         raise exception 'rate limit: max 50 boards per day';
@@ -60,9 +84,11 @@ create trigger boards_rate_limit
     for each row execute function public.enforce_board_rate_limit();
 
 -- ---------------------------------------------------------------
--- Stickers: ≤ 60 per minute per author_id, plus a hard cap of
--- ≤ 1000 stickers per board to stop single-board bloat.
+-- Stickers: ≤ 60 per minute per authenticated actor, plus a hard
+-- cap of ≤ 1000 stickers per board to stop single-board bloat.
 -- ---------------------------------------------------------------
+drop trigger if exists stickers_rate_limit on public.stickers;
+
 create or replace function public.enforce_sticker_rate_limit()
 returns trigger
 language plpgsql
@@ -70,13 +96,18 @@ security definer
 set search_path = public
 as $$
 declare
+    actor uuid := auth.uid();
     last_minute int;
     board_total int;
 begin
-    if new.author_id is not null then
+    if actor is not null then
+        new.created_at := now();
+        perform pg_advisory_xact_lock(
+            hashtext('stickers_rate_limit:' || actor::text)::bigint
+        );
         select count(*) into last_minute
             from public.stickers
-            where author_id = new.author_id
+            where author_id = actor
               and created_at > now() - interval '1 minute';
         if last_minute >= 60 then
             raise exception 'rate limit: max 60 stickers per minute';
@@ -97,8 +128,10 @@ create trigger stickers_rate_limit
     for each row execute function public.enforce_sticker_rate_limit();
 
 -- ---------------------------------------------------------------
--- Reactions: ≤ 120 per minute per user_id.
+-- Reactions: ≤ 120 per minute per authenticated actor.
 -- ---------------------------------------------------------------
+drop trigger if exists reactions_rate_limit on public.reactions;
+
 create or replace function public.enforce_reaction_rate_limit()
 returns trigger
 language plpgsql
@@ -106,11 +139,19 @@ security definer
 set search_path = public
 as $$
 declare
+    actor uuid := auth.uid();
     last_minute int;
 begin
+    if actor is null then
+        return new;
+    end if;
+    new.created_at := now();
+    perform pg_advisory_xact_lock(
+        hashtext('reactions_rate_limit:' || actor::text)::bigint
+    );
     select count(*) into last_minute
         from public.reactions
-        where user_id = new.user_id
+        where user_id = actor
           and created_at > now() - interval '1 minute';
     if last_minute >= 120 then
         raise exception 'rate limit: max 120 reactions per minute';
