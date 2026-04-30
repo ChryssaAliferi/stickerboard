@@ -155,6 +155,59 @@ describe('StickerCard', () => {
     expect(screen.queryByText('edited by admin')).not.toBeInTheDocument()
   })
 
+  it('does not leak title, description, or author into the DOM when hidden', () => {
+    render(
+      <StickerCard
+        {...baseProps}
+        sticker={makeSticker({ edited_by_admin: true })}
+        canModerate
+        isHidden
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    expect(screen.queryByText('Add dark mode toggle')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('Late-night sessions need it.'),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Maya')).not.toBeInTheDocument()
+    expect(screen.queryByText('edited by admin')).not.toBeInTheDocument()
+  })
+
+  it('does not render moderation buttons or reaction buttons when hidden', () => {
+    render(
+      <StickerCard
+        {...baseProps}
+        sticker={makeSticker()}
+        canModerate
+        isHidden
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    expect(
+      screen.queryByRole('button', { name: /edit sticker/i }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /delete sticker/i }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /like/i })).not.toBeInTheDocument()
+  })
+
+  it('exposes a screen-reader-only "hidden sticker" announcement when hidden', () => {
+    render(
+      <StickerCard
+        {...baseProps}
+        sticker={makeSticker()}
+        canModerate={false}
+        isHidden
+      />,
+    )
+    expect(
+      screen.getByText(/Hidden sticker — content is hidden until the host reveals it\./),
+    ).toBeInTheDocument()
+  })
+
   it('renders the reaction bar with the four type buttons', () => {
     render(
       <StickerCard

@@ -12,6 +12,7 @@ type Props = {
   canDrag: boolean
   canReact: boolean
   currentUserId: string | null
+  isHidden?: boolean
   onEdit: () => void
   onDelete: () => void
   onToggleReaction: (type: ReactionType) => void

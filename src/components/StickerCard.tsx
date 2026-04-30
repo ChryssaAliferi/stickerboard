@@ -76,6 +76,7 @@ type Props = {
   canModerate: boolean
   canReact: boolean
   currentUserId: string | null
+  isHidden?: boolean
   onEdit?: () => void
   onDelete?: () => void
   onToggleReaction: (type: ReactionType) => void
@@ -88,12 +89,44 @@ export function StickerCard({
   canModerate,
   canReact,
   currentUserId,
+  isHidden,
   onEdit,
   onDelete,
   onToggleReaction,
 }: Props) {
   const color = sticker.color ?? fallbackColor
   const rotation = rotationFor(sticker.id)
+
+  if (isHidden) {
+    return (
+      <div
+        className="shadow-sticker relative flex flex-col gap-3 rounded-md p-4 transition-transform"
+        style={{ backgroundColor: color, transform: `rotate(${rotation}deg)` }}
+      >
+        <span className="sr-only">
+          Hidden sticker — content is hidden until the host reveals it.
+        </span>
+        <div
+          aria-hidden="true"
+          className="bg-text-primary/15 h-5 w-3/4 rounded-md"
+        />
+        <div aria-hidden="true" className="flex flex-col gap-1.5">
+          <div className="bg-text-secondary/15 h-3 w-full rounded" />
+          <div className="bg-text-secondary/15 h-3 w-2/3 rounded" />
+        </div>
+        <div aria-hidden="true" className="flex items-center gap-2">
+          <div className="bg-text-muted/30 h-5 w-5 rounded-full" />
+          <div className="bg-text-muted/20 h-3 w-20 rounded" />
+        </div>
+        <div aria-hidden="true" className="flex gap-1.5">
+          <div className="rounded-pill h-7 w-12 bg-white/30" />
+          <div className="rounded-pill h-7 w-12 bg-white/30" />
+          <div className="rounded-pill h-7 w-12 bg-white/30" />
+          <div className="rounded-pill h-7 w-12 bg-white/30" />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div

@@ -18,6 +18,7 @@ import {
   getBoardBySlug,
   getMembership,
   joinBoardAsUser,
+  setBoardBlind,
   updateOwnDisplayName,
   type Board as BoardRow,
   type Membership,
@@ -47,6 +48,22 @@ import { useToast } from '../hooks/useToast'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { getStoredDisplayName, setStoredDisplayName } from '../lib/storage'
 
+// Supabase rejects with a PostgrestError plain object (not an Error
+// instance), so `err instanceof Error` would drop the real message and
+// always fall through to the generic fallback.
+function errorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error) return err.message
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    'message' in err &&
+    typeof (err as { message: unknown }).message === 'string'
+  ) {
+    return (err as { message: string }).message
+  }
+  return fallback
+}
+
 type LoadState =
   | { status: 'loading' }
   | { status: 'not-found' }
@@ -75,6 +92,7 @@ export function Board() {
   )
   const [dialog, setDialog] = useState<DialogState>({ kind: 'closed' })
   const [activeMobileCat, setActiveMobileCat] = useState<string | null>(null)
+  const [blindBusy, setBlindBusy] = useState(false)
 
   const userId =
     auth.status === 'ready' && auth.session ? auth.session.user.id : null
@@ -124,7 +142,7 @@ export function Board() {
         if (cancelled) return
         setLoad({
           status: 'error',
-          message: err instanceof Error ? err.message : 'Failed to load board',
+          message: errorMessage(err, 'Failed to load board'),
         })
       }
     }
@@ -218,10 +236,7 @@ export function Board() {
     try {
       await deleteSticker(sticker.id)
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Failed to delete sticker',
-        'error',
-      )
+      showToast(errorMessage(err, 'Failed to delete sticker'), 'error')
     }
   }
 
@@ -230,7 +245,30 @@ export function Board() {
     try {
       await toggleReaction({ stickerId, userId, type })
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Reaction failed', 'error')
+      showToast(errorMessage(err, 'Reaction failed'), 'error')
+    }
+  }
+
+  async function handleToggleBlind() {
+    if (load.status !== 'ready' || blindBusy) return
+    // Gate re-entry so rapid clicks during realtime lag don't read a
+    // stale is_blind from the closure and fire duplicate / wrong-direction
+    // updates. After the server confirms, optimistically apply the new
+    // value locally so a follow-up click sees fresh state immediately.
+    setBlindBusy(true)
+    const targetBoardId = load.board.id
+    const next = !load.board.is_blind
+    try {
+      await setBoardBlind(targetBoardId, next)
+      setLoad((prev) =>
+        prev.status === 'ready' && prev.board.id === targetBoardId
+          ? { ...prev, board: { ...prev.board, is_blind: next } }
+          : prev,
+      )
+    } catch (err) {
+      showToast(errorMessage(err, 'Failed to update blind mode'), 'error')
+    } finally {
+      setBlindBusy(false)
     }
   }
 
@@ -322,10 +360,7 @@ export function Board() {
       })
     } catch (err) {
       console.error('move failed', err)
-      showToast(
-        err instanceof Error ? err.message : 'Move failed — reverting',
-        'error',
-      )
+      showToast(errorMessage(err, 'Move failed — reverting'), 'error')
       // Realtime will reconcile from authoritative server state.
     }
   }
@@ -354,6 +389,7 @@ export function Board() {
   const { board, membership, categories } = load
   const isAdmin = membership.role === 'admin'
   const isLocked = board.is_locked
+  const isBlind = board.is_blind
   const canWrite = isAdmin || !isLocked
   const activeCatId =
     activeMobileCat && categories.some((c) => c.id === activeMobileCat)
@@ -388,6 +424,12 @@ export function Board() {
             </p>
           </div>
           <div className="flex items-center gap-3">
+            <BlindIndicator
+              isBlind={isBlind}
+              isAdmin={isAdmin}
+              busy={blindBusy}
+              onToggle={handleToggleBlind}
+            />
             <PresenceStack present={present} />
             {isAdmin && (
               <Link
@@ -445,6 +487,7 @@ export function Board() {
                     currentUserId={userId}
                     isAdmin={isAdmin}
                     isLocked={isLocked}
+                    isBlind={isBlind}
                     onAdd={(categoryId) =>
                       setDialog({ kind: 'create', categoryId })
                     }
@@ -468,6 +511,7 @@ export function Board() {
                   currentUserId={userId}
                   isAdmin={isAdmin}
                   isLocked={isLocked}
+                  isBlind={isBlind}
                   onAdd={(categoryId) =>
                     setDialog({ kind: 'create', categoryId })
                   }
@@ -511,5 +555,97 @@ function Centered({ children }: { children: React.ReactNode }) {
     <div className="text-text-secondary mx-auto max-w-md px-6 py-20 text-center">
       {children}
     </div>
+  )
+}
+
+function EyeIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4"
+      aria-hidden="true"
+    >
+      <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  )
+}
+
+function EyeOffIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4"
+      aria-hidden="true"
+    >
+      <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
+      <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+      <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
+      <path d="m2 2 20 20" />
+    </svg>
+  )
+}
+
+function BlindIndicator({
+  isBlind,
+  isAdmin,
+  busy,
+  onToggle,
+}: {
+  isBlind: boolean
+  isAdmin: boolean
+  busy: boolean
+  onToggle: () => void
+}) {
+  const Icon = isBlind ? EyeOffIcon : EyeIcon
+  const visitorTitle = isBlind
+    ? 'Other stickers are hidden until the host reveals them.'
+    : 'All stickers are visible.'
+  const visitorLabel = isBlind ? 'Hidden' : 'Visible'
+  const adminLabel = isBlind ? 'Blind' : 'Visible'
+
+  if (isAdmin) {
+    return (
+      <button
+        type="button"
+        onClick={onToggle}
+        disabled={busy}
+        aria-pressed={isBlind}
+        title={
+          isBlind
+            ? 'Blind mode is on. Click to reveal stickers for everyone.'
+            : 'Blind mode is off. Click to hide other stickers from visitors.'
+        }
+        className={`rounded-pill flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+          isBlind
+            ? 'bg-surface-inverse text-surface-page'
+            : 'border-border-soft bg-surface-card text-text-primary border'
+        }`}
+      >
+        <Icon />
+        <span>{adminLabel}</span>
+      </button>
+    )
+  }
+
+  return (
+    <span
+      className="rounded-pill border-border-soft bg-surface-card text-text-secondary flex items-center gap-1.5 border px-3 py-1.5 text-sm font-medium"
+      title={visitorTitle}
+      aria-label={`Blind mode ${isBlind ? 'on' : 'off'}: ${visitorTitle}`}
+    >
+      <Icon />
+      <span>{visitorLabel}</span>
+    </span>
   )
 }

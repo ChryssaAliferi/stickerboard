@@ -12,6 +12,7 @@ type Props = {
   currentUserId: string | null
   isAdmin: boolean
   isLocked: boolean
+  isBlind: boolean
   onAdd: (categoryId: string) => void
   onEdit: (sticker: Sticker) => void
   onDelete: (sticker: Sticker) => void
@@ -25,6 +26,7 @@ export function CategoryColumn({
   currentUserId,
   isAdmin,
   isLocked,
+  isBlind,
   onAdd,
   onEdit,
   onDelete,
@@ -87,6 +89,7 @@ export function CategoryColumn({
             stickers.map((sticker) => {
               const isOwn = sticker.author_id === currentUserId
               const canModerate = isAdmin || (isOwn && !isLocked)
+              const isHidden = isBlind && !isOwn && !isAdmin
               return (
                 <SortableSticker
                   key={sticker.id}
@@ -94,9 +97,10 @@ export function CategoryColumn({
                   reactions={reactionsByStickerId.get(sticker.id) ?? []}
                   fallbackColor={category.color}
                   canModerate={canModerate}
-                  canDrag={canModerate}
+                  canDrag={canModerate && !isHidden}
                   canReact={isAdmin || !isLocked}
                   currentUserId={currentUserId}
+                  isHidden={isHidden}
                   onEdit={() => onEdit(sticker)}
                   onDelete={() => onDelete(sticker)}
                   onToggleReaction={(type) =>
