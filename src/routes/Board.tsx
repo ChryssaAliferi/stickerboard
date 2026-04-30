@@ -48,6 +48,22 @@ import { useToast } from '../hooks/useToast'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { getStoredDisplayName, setStoredDisplayName } from '../lib/storage'
 
+// Supabase rejects with a PostgrestError plain object (not an Error
+// instance), so `err instanceof Error` would drop the real message and
+// always fall through to the generic fallback.
+function errorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error) return err.message
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    'message' in err &&
+    typeof (err as { message: unknown }).message === 'string'
+  ) {
+    return (err as { message: string }).message
+  }
+  return fallback
+}
+
 type LoadState =
   | { status: 'loading' }
   | { status: 'not-found' }
@@ -219,10 +235,7 @@ export function Board() {
     try {
       await deleteSticker(sticker.id)
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Failed to delete sticker',
-        'error',
-      )
+      showToast(errorMessage(err, 'Failed to delete sticker'), 'error')
     }
   }
 
@@ -231,7 +244,7 @@ export function Board() {
     try {
       await toggleReaction({ stickerId, userId, type })
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Reaction failed', 'error')
+      showToast(errorMessage(err, 'Reaction failed'), 'error')
     }
   }
 
@@ -240,10 +253,7 @@ export function Board() {
     try {
       await setBoardBlind(load.board.id, !load.board.is_blind)
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Failed to update blind mode',
-        'error',
-      )
+      showToast(errorMessage(err, 'Failed to update blind mode'), 'error')
     }
   }
 
