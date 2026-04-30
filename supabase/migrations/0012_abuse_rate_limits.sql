@@ -34,18 +34,72 @@ create index if not exists reactions_user_created_at_idx
     on public.reactions (user_id, created_at);
 
 -- ---------------------------------------------------------------
--- Make the columns the limiter keys on immutable for end-users.
--- Without this, admins can UPDATE boards.created_at to backdate a
--- row out of the count window, or rewrite created_by / author_id /
--- user_id so the row is no longer attributed to the spammer. RLS
--- UPDATE policies allow these writes today; column-level REVOKE is
--- the right gate. Trigger functions run as SECURITY DEFINER and
--- still mutate these columns server-side (e.g. INSERT default
--- now()), unaffected by these grants.
+-- Make the columns the limiter keys on immutable post-INSERT.
+-- Without this, RLS UPDATE policies let admins (or authors for
+-- their own stickers) backdate created_at to drop a row out of the
+-- count window, or rewrite created_by / author_id / user_id so the
+-- row is no longer attributed to the spammer. Either move bypasses
+-- the rate limit.
+--
+-- A column-level REVOKE on these columns is a no-op in Supabase:
+-- the `authenticated` role holds UPDATE via a table-level grant,
+-- and PostgreSQL only treats column-level REVOKE as effective when
+-- the matching column-level GRANT exists. A BEFORE UPDATE trigger
+-- that resets these columns to their OLD values is more robust:
+-- it works regardless of how grants evolve, fires on every update
+-- path, and SECURITY DEFINER lets it run with full privileges.
 -- ---------------------------------------------------------------
-revoke update (created_at, created_by) on public.boards      from authenticated;
-revoke update (created_at, author_id)  on public.stickers    from authenticated;
-revoke update (created_at, user_id)    on public.reactions   from authenticated;
+
+drop trigger if exists boards_freeze_audit_columns on public.boards;
+create or replace function public.boards_freeze_audit_columns()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+    new.created_at := old.created_at;
+    new.created_by := old.created_by;
+    return new;
+end;
+$$;
+create trigger boards_freeze_audit_columns
+    before update on public.boards
+    for each row execute function public.boards_freeze_audit_columns();
+
+drop trigger if exists stickers_freeze_audit_columns on public.stickers;
+create or replace function public.stickers_freeze_audit_columns()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+    new.created_at := old.created_at;
+    new.author_id  := old.author_id;
+    return new;
+end;
+$$;
+create trigger stickers_freeze_audit_columns
+    before update on public.stickers
+    for each row execute function public.stickers_freeze_audit_columns();
+
+drop trigger if exists reactions_freeze_audit_columns on public.reactions;
+create or replace function public.reactions_freeze_audit_columns()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+    new.created_at := old.created_at;
+    new.user_id    := old.user_id;
+    return new;
+end;
+$$;
+create trigger reactions_freeze_audit_columns
+    before update on public.reactions
+    for each row execute function public.reactions_freeze_audit_columns();
 
 -- ---------------------------------------------------------------
 -- Boards: ≤ 10 per hour and ≤ 50 per day per authenticated actor.
