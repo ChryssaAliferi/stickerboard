@@ -30,12 +30,6 @@ export type UpdateStickerInput = {
   description?: string | null
   categoryId?: string
   color?: string | null
-  /**
-   * Set true when an admin is editing a sticker they did not author;
-   * set false when the original author re-edits (clears the flag).
-   * Omit for non-content updates (drag/move) so the flag is unaffected.
-   */
-  editedByAdmin?: boolean
 }
 
 function client() {
@@ -82,7 +76,7 @@ export async function updateSticker(
   if (patch.description !== undefined) row.description = patch.description
   if (patch.categoryId !== undefined) row.category_id = patch.categoryId
   if (patch.color !== undefined) row.color = patch.color
-  if (patch.editedByAdmin !== undefined) row.edited_by_admin = patch.editedByAdmin
+  // edited_by_admin is set server-side by a trigger (see migration 0010).
   const { data, error } = await client()
     .from('stickers')
     .update(row)

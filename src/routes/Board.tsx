@@ -204,14 +204,10 @@ export function Board() {
     categoryId: string
   }) {
     if (load.status !== 'ready' || dialog.kind !== 'edit') return
-    const editingAsAdmin =
-      load.membership.role === 'admin' &&
-      dialog.sticker.author_id !== userId
     await updateSticker(dialog.sticker.id, {
       title: input.title,
       description: input.description || null,
       categoryId: input.categoryId,
-      editedByAdmin: editingAsAdmin,
     })
     setDialog({ kind: 'closed' })
   }
