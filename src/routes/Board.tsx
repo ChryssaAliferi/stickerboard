@@ -92,6 +92,7 @@ export function Board() {
   )
   const [dialog, setDialog] = useState<DialogState>({ kind: 'closed' })
   const [activeMobileCat, setActiveMobileCat] = useState<string | null>(null)
+  const [blindBusy, setBlindBusy] = useState(false)
 
   const userId =
     auth.status === 'ready' && auth.session ? auth.session.user.id : null
@@ -249,11 +250,25 @@ export function Board() {
   }
 
   async function handleToggleBlind() {
-    if (load.status !== 'ready') return
+    if (load.status !== 'ready' || blindBusy) return
+    // Gate re-entry so rapid clicks during realtime lag don't read a
+    // stale is_blind from the closure and fire duplicate / wrong-direction
+    // updates. After the server confirms, optimistically apply the new
+    // value locally so a follow-up click sees fresh state immediately.
+    setBlindBusy(true)
+    const targetBoardId = load.board.id
+    const next = !load.board.is_blind
     try {
-      await setBoardBlind(load.board.id, !load.board.is_blind)
+      await setBoardBlind(targetBoardId, next)
+      setLoad((prev) =>
+        prev.status === 'ready' && prev.board.id === targetBoardId
+          ? { ...prev, board: { ...prev.board, is_blind: next } }
+          : prev,
+      )
     } catch (err) {
       showToast(errorMessage(err, 'Failed to update blind mode'), 'error')
+    } finally {
+      setBlindBusy(false)
     }
   }
 
@@ -415,6 +430,7 @@ export function Board() {
             <BlindIndicator
               isBlind={isBlind}
               isAdmin={isAdmin}
+              busy={blindBusy}
               onToggle={handleToggleBlind}
             />
             <PresenceStack present={present} />
@@ -586,10 +602,12 @@ function EyeOffIcon() {
 function BlindIndicator({
   isBlind,
   isAdmin,
+  busy,
   onToggle,
 }: {
   isBlind: boolean
   isAdmin: boolean
+  busy: boolean
   onToggle: () => void
 }) {
   const Icon = isBlind ? EyeOffIcon : EyeIcon
@@ -604,13 +622,14 @@ function BlindIndicator({
       <button
         type="button"
         onClick={onToggle}
+        disabled={busy}
         aria-pressed={isBlind}
         title={
           isBlind
             ? 'Blind mode is on. Click to reveal stickers for everyone.'
             : 'Blind mode is off. Click to hide other stickers from visitors.'
         }
-        className={`rounded-pill flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold transition-colors ${
+        className={`rounded-pill flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
           isBlind
             ? 'bg-surface-inverse text-surface-page'
             : 'border-border-soft bg-surface-card text-text-primary border'
