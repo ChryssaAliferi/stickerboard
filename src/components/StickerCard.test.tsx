@@ -155,6 +155,50 @@ describe('StickerCard', () => {
     expect(screen.queryByText('edited by admin')).not.toBeInTheDocument()
   })
 
+  it('hides the action icons when isBlurred is true', () => {
+    render(
+      <StickerCard
+        {...baseProps}
+        sticker={makeSticker()}
+        canModerate
+        isBlurred
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    expect(
+      screen.queryByRole('button', { name: /edit sticker/i }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /delete sticker/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('disables reaction buttons when isBlurred is true', () => {
+    render(
+      <StickerCard
+        {...baseProps}
+        sticker={makeSticker()}
+        canModerate={false}
+        isBlurred
+      />,
+    )
+    expect(screen.getByRole('button', { name: /like/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /love/i })).toBeDisabled()
+  })
+
+  it('hides the "edited by admin" footer when blurred', () => {
+    render(
+      <StickerCard
+        {...baseProps}
+        sticker={makeSticker({ edited_by_admin: true })}
+        canModerate={false}
+        isBlurred
+      />,
+    )
+    expect(screen.queryByText('edited by admin')).not.toBeInTheDocument()
+  })
+
   it('renders the reaction bar with the four type buttons', () => {
     render(
       <StickerCard

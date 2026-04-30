@@ -6,6 +6,7 @@ export type Board = {
   slug: string
   name: string
   is_locked: boolean
+  is_blind: boolean
   created_by: string | null
   created_at: string
 }
@@ -76,6 +77,17 @@ export async function setBoardLocked(
   const { error } = await client()
     .from('boards')
     .update({ is_locked: isLocked })
+    .eq('id', boardId)
+  if (error) throw error
+}
+
+export async function setBoardBlind(
+  boardId: string,
+  isBlind: boolean,
+): Promise<void> {
+  const { error } = await client()
+    .from('boards')
+    .update({ is_blind: isBlind })
     .eq('id', boardId)
   if (error) throw error
 }

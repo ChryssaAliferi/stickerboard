@@ -18,6 +18,7 @@ import {
   getBoardBySlug,
   getMembership,
   joinBoardAsUser,
+  setBoardBlind,
   updateOwnDisplayName,
   type Board as BoardRow,
   type Membership,
@@ -234,6 +235,18 @@ export function Board() {
     }
   }
 
+  async function handleToggleBlind() {
+    if (load.status !== 'ready') return
+    try {
+      await setBoardBlind(load.board.id, !load.board.is_blind)
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Failed to update blind mode',
+        'error',
+      )
+    }
+  }
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, {
@@ -354,6 +367,7 @@ export function Board() {
   const { board, membership, categories } = load
   const isAdmin = membership.role === 'admin'
   const isLocked = board.is_locked
+  const isBlind = board.is_blind
   const canWrite = isAdmin || !isLocked
   const activeCatId =
     activeMobileCat && categories.some((c) => c.id === activeMobileCat)
@@ -388,6 +402,11 @@ export function Board() {
             </p>
           </div>
           <div className="flex items-center gap-3">
+            <BlindIndicator
+              isBlind={isBlind}
+              isAdmin={isAdmin}
+              onToggle={handleToggleBlind}
+            />
             <PresenceStack present={present} />
             {isAdmin && (
               <Link
@@ -445,6 +464,7 @@ export function Board() {
                     currentUserId={userId}
                     isAdmin={isAdmin}
                     isLocked={isLocked}
+                    isBlind={isBlind}
                     onAdd={(categoryId) =>
                       setDialog({ kind: 'create', categoryId })
                     }
@@ -468,6 +488,7 @@ export function Board() {
                   currentUserId={userId}
                   isAdmin={isAdmin}
                   isLocked={isLocked}
+                  isBlind={isBlind}
                   onAdd={(categoryId) =>
                     setDialog({ kind: 'create', categoryId })
                   }
@@ -511,5 +532,94 @@ function Centered({ children }: { children: React.ReactNode }) {
     <div className="text-text-secondary mx-auto max-w-md px-6 py-20 text-center">
       {children}
     </div>
+  )
+}
+
+function EyeIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4"
+      aria-hidden="true"
+    >
+      <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  )
+}
+
+function EyeOffIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4"
+      aria-hidden="true"
+    >
+      <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
+      <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+      <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
+      <path d="m2 2 20 20" />
+    </svg>
+  )
+}
+
+function BlindIndicator({
+  isBlind,
+  isAdmin,
+  onToggle,
+}: {
+  isBlind: boolean
+  isAdmin: boolean
+  onToggle: () => void
+}) {
+  const Icon = isBlind ? EyeOffIcon : EyeIcon
+  const visitorTitle = isBlind
+    ? 'Other stickers are hidden until the host reveals them.'
+    : 'All stickers are visible.'
+  const visitorLabel = isBlind ? 'Hidden' : 'Visible'
+  const adminLabel = isBlind ? 'Blind' : 'Visible'
+
+  if (isAdmin) {
+    return (
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-pressed={isBlind}
+        title={
+          isBlind
+            ? 'Blind mode is on. Click to reveal stickers for everyone.'
+            : 'Blind mode is off. Click to hide other stickers from visitors.'
+        }
+        className={`rounded-pill flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold transition-colors ${
+          isBlind
+            ? 'bg-surface-inverse text-surface-page'
+            : 'border-border-soft bg-surface-card text-text-primary border'
+        }`}
+      >
+        <Icon />
+        <span>{adminLabel}</span>
+      </button>
+    )
+  }
+
+  return (
+    <span
+      className="rounded-pill border-border-soft bg-surface-card text-text-secondary flex items-center gap-1.5 border px-3 py-1.5 text-sm font-medium"
+      title={visitorTitle}
+      aria-label={`Blind mode ${isBlind ? 'on' : 'off'}: ${visitorTitle}`}
+    >
+      <Icon />
+      <span>{visitorLabel}</span>
+    </span>
   )
 }

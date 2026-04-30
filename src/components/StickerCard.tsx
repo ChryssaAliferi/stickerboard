@@ -76,6 +76,7 @@ type Props = {
   canModerate: boolean
   canReact: boolean
   currentUserId: string | null
+  isBlurred?: boolean
   onEdit?: () => void
   onDelete?: () => void
   onToggleReaction: (type: ReactionType) => void
@@ -88,23 +89,28 @@ export function StickerCard({
   canModerate,
   canReact,
   currentUserId,
+  isBlurred,
   onEdit,
   onDelete,
   onToggleReaction,
 }: Props) {
   const color = sticker.color ?? fallbackColor
   const rotation = rotationFor(sticker.id)
+  const blurClass = isBlurred ? 'blur-sm select-none' : ''
 
   return (
     <div
       className="group shadow-sticker relative flex flex-col gap-3 rounded-md p-4 transition-transform"
       style={{ backgroundColor: color, transform: `rotate(${rotation}deg)` }}
+      aria-label={isBlurred ? 'Hidden sticker' : undefined}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="text-text-primary flex-1 text-base leading-snug font-semibold">
+        <p
+          className={`text-text-primary flex-1 text-base leading-snug font-semibold ${blurClass}`}
+        >
           {sticker.title}
         </p>
-        {canModerate && (
+        {canModerate && !isBlurred && (
           <div className="flex shrink-0 gap-1.5">
             <button
               type="button"
@@ -127,12 +133,14 @@ export function StickerCard({
       </div>
 
       {sticker.description && (
-        <p className="text-text-secondary text-sm leading-relaxed">
+        <p
+          className={`text-text-secondary text-sm leading-relaxed ${blurClass}`}
+        >
           {sticker.description}
         </p>
       )}
 
-      <div className="flex items-center gap-2 text-xs">
+      <div className={`flex items-center gap-2 text-xs ${blurClass}`}>
         <span
           className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold text-white"
           style={{ backgroundColor: avatarColor(sticker.author_name) }}
@@ -148,16 +156,18 @@ export function StickerCard({
         </span>
       </div>
 
-      {sticker.edited_by_admin && (
+      {sticker.edited_by_admin && !isBlurred && (
         <p className="text-text-muted text-[11px] italic">edited by admin</p>
       )}
 
-      <ReactionBar
-        reactions={reactions}
-        currentUserId={currentUserId}
-        canReact={canReact}
-        onToggle={onToggleReaction}
-      />
+      <div className={blurClass}>
+        <ReactionBar
+          reactions={reactions}
+          currentUserId={currentUserId}
+          canReact={canReact && !isBlurred}
+          onToggle={onToggleReaction}
+        />
+      </div>
     </div>
   )
 }
