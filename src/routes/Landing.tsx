@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { createBoard } from '../lib/boards'
 import { setStoredDisplayName } from '../lib/storage'
+import { YourBoards } from '../components/YourBoards'
 
 export function Landing() {
   const auth = useAuth()
@@ -55,6 +56,8 @@ export function Landing() {
           Stickerboard
         </p>
       </div>
+      {auth.session && <YourBoards userId={auth.session.user.id} />}
+
       <h1 className="text-text-primary mb-2 text-center text-3xl font-bold">
         Start a new board
       </h1>
