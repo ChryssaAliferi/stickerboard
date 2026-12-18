@@ -18,6 +18,7 @@ import {
   getBoardBySlug,
   getMembership,
   joinBoardAsUser,
+  touchBoardVisit,
   setBoardBlind,
   updateOwnDisplayName,
   type Board as BoardRow,
@@ -129,6 +130,8 @@ export function Board() {
           })
           return
         }
+        // Fire-and-forget: "Your boards" on the landing page sorts by this.
+        touchBoardVisit(board.id).catch(() => {})
         const [cats, sticks, reacts] = await Promise.all([
           listCategories(board.id),
           listStickers(board.id),

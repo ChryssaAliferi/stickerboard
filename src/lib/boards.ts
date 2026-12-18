@@ -17,6 +17,7 @@ export type Membership = {
   role: 'admin' | 'user'
   display_name: string | null
   created_at: string
+  last_seen_at: string
 }
 
 const DEFAULT_CATEGORIES: { name: string; color: string }[] = [
@@ -141,4 +142,74 @@ export async function createBoard(
   if (catErr) throw catErr
 
   return board as Board
+}
+
+export type MyBoard = {
+  board_id: string
+  slug: string
+  name: string
+  is_locked: boolean
+  role: 'admin' | 'user'
+  joined_at: string
+  last_seen_at: string
+}
+
+type MyBoardRow = {
+  board_id: string
+  role: 'admin' | 'user'
+  created_at: string
+  last_seen_at: string
+  boards: { slug: string; name: string; is_locked: boolean } | null
+}
+
+// Boards this browser has opened: one row per membership, most recently
+// visited first. Membership rows are only created when someone opens (or
+// creates) a board, so this is exactly "boards I've entered".
+export async function listMyBoards(userId: string): Promise<MyBoard[]> {
+  const { data, error } = await client()
+    .from('memberships')
+    .select(
+      'board_id, role, created_at, last_seen_at, boards!inner(slug, name, is_locked)',
+    )
+    .eq('user_id', userId)
+    .order('last_seen_at', { ascending: false })
+  if (error) throw error
+  return ((data ?? []) as unknown as MyBoardRow[])
+    .filter((r) => r.boards !== null)
+    .map((r) => ({
+      board_id: r.board_id,
+      slug: r.boards!.slug,
+      name: r.boards!.name,
+      is_locked: r.boards!.is_locked,
+      role: r.role,
+      joined_at: r.created_at,
+      last_seen_at: r.last_seen_at,
+    }))
+}
+
+// Stamp the current user's last visit with the server clock.
+export async function touchBoardVisit(boardId: string): Promise<void> {
+  const { error } = await client().rpc('touch_board_visit', {
+    target_board: boardId,
+  })
+  if (error) throw error
+}
+
+// Remove a board from "Your boards" by deleting the user's own membership.
+// Opening the board again re-joins it. The DB refuses this for the last
+// admin of a board (see 0013_your_boards.sql).
+export async function leaveBoard(
+  boardId: string,
+  userId: string,
+): Promise<void> {
+  const { error } = await client()
+    .from('memberships')
+    .delete()
+    .eq('board_id', boardId)
+    .eq('user_id', userId)
+  if (error) throw error
+}
+
+export function boardUrl(slug: string, origin = window.location.origin) {
+  return `${origin}/b/${slug}`
 }

@@ -38,6 +38,7 @@ A shared sticker board for ideas, retrospectives, and brainstorming sessions. Op
 ## Features
 
 - 🔗 **Open boards** — share a link, anyone with it can join. No signup, no accounts to manage.
+- 🗂 **Your boards** — the landing page lists every board you've opened in this browser, with your role, lock state, and last visit. Copy a board's link or remove it from your list in one click.
 - 🟨 **Stickers in 6 default categories** — Product Ideas, Improvements, Customer Pain Points, Technical Debt, Questions, Risks. Admins can rename, recolor, reorder, or add new ones.
 - ⚡ **Real-time collaboration** — stickers, reactions, presence avatars, and the lock state sync across every browser within a few hundred milliseconds. No refresh needed.
 - 🎯 **Drag & drop** — reorder stickers within a column, move them between columns. Touch + keyboard supported.
@@ -183,7 +184,7 @@ A typical end-to-end use:
 
 ### Creator's perspective
 
-1. Lands on `/`. Names the board ("Q2 Retro") and themself ("Maya"), clicks **Create board**.
+1. Lands on `/`. Any boards she opened before are listed under **Your boards**. Names the board ("Q2 Retro") and themself ("Maya"), clicks **Create board**.
 2. App creates the board row (`created_by` = anon UID), a Postgres trigger auto-creates the `admin` membership.
 3. App seeds the 6 default categories with their pastel colors.
 4. App redirects to `/b/q2-retro-7r2k4`. Maya sees an empty board and an "Admin panel" link in the top bar.
@@ -229,8 +230,8 @@ user_id      uuid FK    │                board_id    uuid FK (denorm) ──�
 role         enum       │                sticker_id  uuid FK
 display_name text       │                user_id     uuid FK
 created_at   ts         │                type        enum (like|love|impact|clarify)
-PRIMARY KEY  (board, u) │                created_at  ts
-                        │                UNIQUE (sticker, user, type)
+last_seen_at ts         │                created_at  ts
+PRIMARY KEY  (board, u) │                UNIQUE (sticker, user, type)
                         ▼
                   (admin | user)
 ```
@@ -240,6 +241,7 @@ Key invariants enforced at the DB level:
 - **Author can't fake another author**: `stickers.author_id = auth.uid()` is checked on insert (RLS).
 - **One reaction-per-type-per-user**: enforced by the unique constraint, which the realtime client treats as a safe toggle.
 - **Self-promote is blocked**: a trigger refuses any membership `role` change unless the caller is already an admin.
+- **A board always keeps an admin**: a trigger refuses to delete the last admin membership (by leaving or via the admin panel), except when the board itself is being deleted.
 - **Locked boards reject non-admin writes**: helper `is_board_unlocked(board_id)` is referenced by every sticker/reaction policy.
 
 ---
@@ -255,7 +257,17 @@ When a visitor hits `/b/:slug`:
 3. Looks up an existing membership; if none, calls `joinBoardAsUser` (insert into `memberships` with role `user`). The "self-join as user" RLS policy permits this only for the calling user with role `user`.
 4. If `localStorage` has no display name, shows the `DisplayNameDialog`. On submit, `localStorage` is set and the membership row's `display_name` is updated.
 
+After the membership exists, the route calls the `touch_board_visit` RPC so `memberships.last_seen_at` holds the server time of this visit.
+
 The board creator skips most of this: a Postgres trigger (`handle_new_board`) auto-inserts an admin membership when their board row is inserted. The client then patches `display_name` on that row.
+
+### Your boards
+
+The landing page (`YourBoards.tsx`) reads the caller's own `memberships` rows joined to `boards`, sorted by `last_seen_at`, newest first. A membership row only exists once someone has opened (or created) a board, so the list is exactly "boards I've entered". Each row shows the role, a lock badge, and the last visit, with buttons to copy the link and to remove the board from the list.
+
+Removing deletes the caller's membership row. Opening the board again re-joins it as a regular member, so an admin who removes a board loses admin on it. The last admin of a board can't remove it (the DB refuses with a clear message), so promote someone else first.
+
+The list belongs to the browser's anonymous Supabase identity. Clearing site data or switching browser or device starts an empty list.
 
 ### Realtime channels
 
@@ -273,13 +285,13 @@ Two non-obvious bits:
 
 ### RLS in plain English
 
-| Table         | Read   | Insert                                                        | Update                                                 | Delete                   |
-| ------------- | ------ | ------------------------------------------------------------- | ------------------------------------------------------ | ------------------------ |
-| `boards`      | anyone | only authenticated, must be `created_by = auth.uid()`         | only board admins                                      | only board admins        |
-| `categories`  | anyone | only board admins                                             | only board admins                                      | only board admins        |
-| `stickers`    | anyone | author = `auth.uid()` AND (board unlocked OR caller is admin) | own + unlocked, or admin                               | own + unlocked, or admin |
-| `reactions`   | anyone | own + unlocked, or admin                                      | (no update policy by design)                           | own, or admin            |
-| `memberships` | anyone | self-join as `user`, OR admin                                 | self-rename, OR admin (role-change blocked by trigger) | only admins              |
+| Table         | Read   | Insert                                                        | Update                                                 | Delete                                               |
+| ------------- | ------ | ------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------- |
+| `boards`      | anyone | only authenticated, must be `created_by = auth.uid()`         | only board admins                                      | only board admins                                    |
+| `categories`  | anyone | only board admins                                             | only board admins                                      | only board admins                                    |
+| `stickers`    | anyone | author = `auth.uid()` AND (board unlocked OR caller is admin) | own + unlocked, or admin                               | own + unlocked, or admin                             |
+| `reactions`   | anyone | own + unlocked, or admin                                      | (no update policy by design)                           | own, or admin                                        |
+| `memberships` | anyone | self-join as `user`, OR admin                                 | self-rename, OR admin (role-change blocked by trigger) | self-leave, OR admin (last admin blocked by trigger) |
 
 ### Drag & drop
 
@@ -323,6 +335,7 @@ If the persist fails (e.g. RLS blocks because the user isn't the author), we sur
 │   │   ├── PresenceStack.tsx
 │   │   ├── MobileCategoryTabs.tsx
 │   │   ├── DisplayNameDialog.tsx    (+ .test.tsx)
+│   │   ├── YourBoards.tsx           (+ .test.tsx)
 │   │   ├── Skeleton.tsx
 │   │   ├── Toast.tsx
 │   │   ├── ToastContext.ts
@@ -343,7 +356,7 @@ If the persist fails (e.g. RLS blocks because the user isn't the author), we sur
 │   │
 │   ├── lib/                     ← API + helpers, no React
 │   │   ├── supabase.ts          ← typed client
-│   │   ├── boards.ts            ← create/get/lock/rename
+│   │   ├── boards.ts            ← create/get/lock/rename, your boards
 │   │   ├── categories.ts        ← list/create/update/delete/reorder
 │   │   ├── stickers.ts          ← list/create/update/delete/move
 │   │   ├── reactions.ts         ← list/toggle
@@ -372,7 +385,12 @@ If the persist fails (e.g. RLS blocks because the user isn't the author), we sur
 │       ├── 0005_replica_identity.sql
 │       ├── 0006_reactions_board_id.sql
 │       ├── 0007_sticker_position_trigger.sql
-│       └── 0008_memberships_display_name.sql
+│       ├── 0008_memberships_display_name.sql
+│       ├── 0009_sticker_edited_by_admin.sql
+│       ├── 0010_enforce_edited_by_admin.sql
+│       ├── 0011_blind_mode.sql
+│       ├── 0012_abuse_rate_limits.sql
+│       └── 0013_your_boards.sql           last visit, self-leave, last-admin guard
 │
 └── scripts/
     └── db-dump.sh               ← schema + data backup
@@ -400,10 +418,10 @@ If the persist fails (e.g. RLS blocks because the user isn't the author), we sur
 
 Vitest + Testing Library, configured in `vitest.config.ts` to use a jsdom environment. Tests live next to the source they cover (`foo.ts` → `foo.test.ts`).
 
-Currently covered (~42 tests, runs in ~1 s):
+Currently covered (~55 tests, runs in ~2 s):
 
 - **Pure helpers** — `slug.ts` (URL-friendly slugs), `time.ts` (relative timestamps), and `export.ts`'s `buildExportRows` + `rowsToCsv` (CSV row construction, BOM, escaping, Unicode round-trip).
-- **Components** — `StickerCard`, `ReactionBar`, `DisplayNameDialog`. Render output, accessibility queries, callback firing, prop-driven gating (e.g. Edit/Delete only when `canModerate`, reaction buttons disabled when locked).
+- **Components** — `StickerCard`, `ReactionBar`, `DisplayNameDialog`, `YourBoardsList`. Render output, accessibility queries, callback firing, prop-driven gating (e.g. Edit/Delete only when `canModerate`, reaction buttons disabled when locked).
 
 **Not yet covered**:
 
